@@ -6,3 +6,4 @@ Friends on your network can open http://YOUR-IP:3000. Internet play needs the fo
 server.js (authoritative physics, matchmaking, ratings, chat), js/net.js (prediction, menu, chat),
 js/orb.js (movement, shared by client and server), js/config.js (tuning).
 style.css (all styling), index.html (page layout).
+Add a skin: put a square transparent PNG in img/ and add a line to OB.SKINS in js/config.js, then restart.

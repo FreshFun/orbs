@@ -22,7 +22,7 @@ OB.FX = class {
     const k = Math.min(1, (speed - 3) / 19);
     this.squash = { a: Math.atan2(ny, nx), n: .12 + k * .38 };
     this.burst(x, y, 4 + k * 30 | 0, 0xbfe9ff, 1.5 + k * 6, nx, ny);
-    this.sound(150 - k * 80, .08 + k * .3, k > .4 ? 'sawtooth' : 'sine', .04 + k * .16);
+    this.sound(260 - k * 80, .07 + k * .09, 'sine', .03 + k * .04);
     if (speed < OB.IMPACT) return;
     if (k < .5) return; // no freeze frames; only big hits get a ring and a light shake
     this.rings.push({ x, y, k: k * .6, life: 1 });
@@ -32,7 +32,7 @@ OB.FX = class {
   draw(orb, dt) {
     const g = this.g.clear(), p = orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
     this.trail.push({ x: p.x, y: p.y }); if (this.trail.length > 22) this.trail.shift();
-    this.trail.forEach((q, i) => { if (i && sp > 4) { const o = this.trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, sp > 16 ? 0xffb36b : OB.skin[2], i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
+    this.trail.forEach((q, i) => { if (i && sp > 4) { const o = this.trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, sp > 16 ? 0xffb36b : OB.skin.color, i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
     this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
     for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }
     this.rings = this.rings.filter(r => (r.life -= .055 * k) > 0);

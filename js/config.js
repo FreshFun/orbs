@@ -7,3 +7,8 @@ window.OB = {
   BOOST_COST: 34, BOOST_ADD: 8, BOOST_MIN: 15,
   IMPACT: 8, REBOUND: 0.38
 };
+// Skins: put a square transparent PNG in img/ and add a line here. The first one is the default.
+// color is used for the speed trail.
+OB.SKINS = [
+  { id: 'glass', name: 'Glass', img: 'img/glass.png', color: 0xaee4ff }
+];

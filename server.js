@@ -5,11 +5,11 @@ global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 3200;
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/net.js', 'js/main.js', 'js/ui.js'];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/net.js', 'js/main.js', 'js/ui.js', ...OB.SKINS.map(s => s.img)];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : 'text/html; charset=utf-8' });
+  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : f.endsWith('png') ? 'image/png' : 'text/html; charset=utf-8' });
   fs.createReadStream(`${__dirname}/${f}`).pipe(res);
 });
 const io = new Server(server, { maxHttpBufferSize: 4096 });
@@ -68,14 +68,14 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: 2, n: 0, chat: 0 };
+  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: OB.SKINS[0].id, n: 0, chat: 0 };
   players.add(p);
   s.on('hello', d => {
     if (typeof d?.token !== 'string' || d.token.length < 16) return;
     const id = crypto.createHash('sha256').update(d.token).digest('hex');
     p.prof = db[id] ||= { r: 1000, w: 0, l: 0 };
     p.prof.name = String(d.name || 'Orb').replace(/[^\w -]/g, '').slice(0, 16) || 'Orb';
-    p.skin = Math.max(0, Math.min(4, d.skin | 0));
+    p.skin = (OB.SKINS.find(k => k.id === d.skin) || OB.SKINS[0]).id;
   });
   s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); } });
   s.on('queue', () => { if (p.prof && !races.has(p.room)) { leave(p); queue.set(p, Date.now()); } });
@@ -83,7 +83,7 @@ io.on('connection', s => {
   s.on('in', m => { if (p.room && m && list(m.k) && list(m.p) && list(m.r) && list(m.a) && p.q.length < 30) p.q.push(m); });
   s.on('chat', t => {
     if (p.room !== 'global' || typeof t !== 'string' || !t.trim() || Date.now() - p.chat < 600) return;
-    p.chat = Date.now(); io.to('global').emit('chat', `${p.prof.name}: ${t.slice(0, 120)}`);
+    p.chat = Date.now(); io.to('global').emit('chat', { id: s.id, name: p.prof.name, text: t.trim().slice(0, 120) });
   });
   s.on('ranks', () => {
     const top = Object.values(db).filter(x => x.w + x.l).sort((a, b) => b.r - a.r).slice(0, 10);

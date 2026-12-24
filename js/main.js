@@ -8,12 +8,13 @@
   };
   let paused = true, orb, fx;
   const setPaused = v => {
-    paused = v; $('menu').hidden = !v; input.keys.clear(); $('play').textContent = 'Resume';
+    paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = true; $('home').hidden = false; } input.keys.clear();
     if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); }
   };
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
-    if (e.code === 'Escape') return setPaused(!paused);
+    // Esc opens the menu, and only closes it again during a Global or Spark session
+    if (e.code === 'Escape') { if (!paused || OB.net.mode !== 'practice') setPaused(!paused); return; }
     if (paused) return;
     if (e.code === 'Space' || e.code.startsWith('Shift')) e.preventDefault();
     input.press(e.code);
@@ -38,7 +39,9 @@
         return { body, slick };
       });
       fx = this.fx = new OB.FX(this); orb = this.orb = new OB.Orb(this, solids); window.__orb = orb;
-      this.rope = this.add.graphics().setDepth(6); this.ball = this.add.graphics().setDepth(7); this.acc = 0;
+      this.rope = this.add.graphics().setDepth(6); for (const [id, img] of art) this.textures.addImage(id, img);
+      this.face = this.add.image(0, 0, OB.skin.id).setDisplaySize(OB.R * 2, OB.R * 2);
+      this.ball = this.add.container(0, 0, [this.face]).setDepth(7); this.acc = 0;
       this.cameras.main.setBounds(0, 0, L.w, L.h).centerOn(L.spawn.x, L.spawn.y);
       this.focus = { ...L.spawn };
     }
@@ -64,22 +67,23 @@
 
       // squash along the impact normal, stretch along velocity
       const sq = fx.squash.n, st = Math.max(0, sp - 9) * .012, a = sq > .04 ? fx.squash.a : Math.atan2(v.y, v.x);
-      const sx = sq > .04 ? 1 - sq : 1 + st, sy = 1 / sx, R = OB.R, c = Math.cos(a), s = Math.sin(a);
-      const at = (ang, rad) => { const x = Math.cos(ang - a) * rad * sx, y = Math.sin(ang - a) * rad * sy; return { x: p.x + x * c - y * s, y: p.y + x * s + y * c }; };
-      const ring = rad => Array.from({ length: 28 }, (_, i) => at(i * .2244, rad));
-      this.ball.clear().fillStyle(0x6fe7ff, .1).fillPoints(ring(R * 1.6), true)
-        .fillStyle(OB.skin[1]).fillPoints(ring(R), true).lineStyle(2.5, OB.skin[2]).strokePoints(ring(R), true)
-        .lineStyle(3, 0xffffff, .9).lineBetween(at(orb.angle, 4).x, at(orb.angle, 4).y, at(orb.angle, 14).x, at(orb.angle, 14).y)
-        .fillStyle(0xffffff, .7).fillCircle(p.x - 5, p.y - 6, 4);
+      const sx = sq > .04 ? 1 - sq : 1 + st;
+      this.face.setTexture(OB.skin.id).setDisplaySize(OB.R * 2, OB.R * 2).setRotation(-a); // the reflection stays upright
+      this.ball.setPosition(p.x, p.y).setRotation(a).setScale(sx, 1 / sx);
       $('spd').textContent = Math.round(sp * 6); $('en').style.width = orb.energy + '%'; $('dr').style.width = orb.drift + '%';
     }
   }
-  new Phaser.Game({ type: Phaser.AUTO, parent: 'game', backgroundColor: '#0c1020', scene: Lab,
-    scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
-    physics: { default: 'matter', matter: { gravity: { y: 1 }, autoUpdate: false } } });
+  let art = [];
+  const load = s => new Promise(done => { const i = new Image(); i.onload = () => done([s.id, i]); i.onerror = () => done(null); i.src = s.img; });
+  Promise.all(OB.SKINS.map(load)).then(list => {
+    art = list.filter(Boolean);
+    new Phaser.Game({ type: Phaser.AUTO, parent: 'game', backgroundColor: '#0c1020', scene: Lab, render: { mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
+      scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+      physics: { default: 'matter', matter: { gravity: { y: 1 }, autoUpdate: false } } });
+  });
 
-  $('play').onclick = () => fx && setPaused(false);
   OB.resume = () => setPaused(false); OB.pause = () => setPaused(true); OB.input = input;
+  $('settings').onclick = () => { $('opts').hidden = !$('opts').hidden; };
   $('shake').onclick = e => { fx.shakeOn = !fx.shakeOn; e.target.textContent = 'Screen shake: ' + (fx.shakeOn ? 'on' : 'off'); };
   $('mute').onclick = e => { fx.muted = !fx.muted; e.target.textContent = 'Sound: ' + (fx.muted ? 'off' : 'on'); };
 })();

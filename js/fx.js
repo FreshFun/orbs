@@ -1,0 +1,53 @@
+// Visual effects and synthesized audio. Purely cosmetic except hit-stop.
+OB.FX = class {
+  constructor(scene) {
+    this.scene = scene; this.g = scene.add.graphics().setDepth(5).setBlendMode('ADD');
+    this.parts = []; this.rings = []; this.trail = [];
+    this.punch = 0; this.squash = { a: 0, n: 0 }; this.muted = false; this.shakeOn = true;
+  }
+  sound(freq, dur, type = 'sine', vol = .08) {
+    if (this.muted || !this.audio) return;
+    const a = this.audio, o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * .4, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(); o.stop(t + dur);
+  }
+  burst(x, y, n, color, speed, nx = 0, ny = 0) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283, s = speed * (.3 + Math.random());
+      this.parts.push({ x, y, vx: Math.cos(a) * s + nx * s, vy: Math.sin(a) * s + ny * s, life: 1, color });
+    }
+  }
+  impact(x, y, nx, ny, speed) {
+    const k = Math.min(1, (speed - 3) / 19);
+    this.squash = { a: Math.atan2(ny, nx), n: .12 + k * .38 };
+    this.burst(x, y, 4 + k * 30 | 0, 0xbfe9ff, 1.5 + k * 6, nx, ny);
+    this.sound(150 - k * 80, .08 + k * .3, k > .4 ? 'sawtooth' : 'sine', .04 + k * .16);
+    if (speed < OB.IMPACT) return;
+    if (k < .5) return; // no freeze frames; only big hits get a ring and a light shake
+    this.rings.push({ x, y, k: k * .6, life: 1 });
+    if (this.shakeOn) this.scene.cameras.main.shake(90, .001 + k * .003);
+  }
+  boost(p, x, y) { this.burst(p.x, p.y, 24, 0xffb36b, 4, -x * 1.5, -y * 1.5); this.punch = .5; this.sound(420, .25, 'sawtooth'); }
+  draw(orb, dt) {
+    const g = this.g.clear(), p = orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
+    this.trail.push({ x: p.x, y: p.y }); if (this.trail.length > 22) this.trail.shift();
+    this.trail.forEach((q, i) => { if (i && sp > 4) { const o = this.trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, sp > 16 ? 0xffb36b : OB.skin[2], i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
+    this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
+    for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }
+    this.rings = this.rings.filter(r => (r.life -= .055 * k) > 0);
+    for (const r of this.rings) {
+      const out = (1 - r.life) * (60 + r.k * 180);
+      g.lineStyle(1 + r.k * 4 * r.life, 0xffffff, r.life).strokeCircle(r.x, r.y, out * .6); // shock distortion ring
+      for (let i = 0; i < 8 + r.k * 12; i++) { const a = i * 2.4; g.lineStyle(2, 0xbfe9ff, r.life).lineBetween(r.x + Math.cos(a) * out, r.y + Math.sin(a) * out, r.x + Math.cos(a) * (out + 50 * r.k * r.life + 8), r.y + Math.sin(a) * (out + 50 * r.k * r.life + 8)); }
+    }
+    if (sp > 13) { // speed lines around the screen edge
+      const w = this.scene.cameras.main.worldView, ux = v.x / sp, uy = v.y / sp;
+      for (let i = 0; i < 18; i++) {
+        const x = w.x + Math.random() * w.width, y = w.y + Math.random() * w.height;
+        if (Math.hypot(x - p.x, y - p.y) > 220) g.lineStyle(1, 0xbfd4ff, (sp - 13) / 30).lineBetween(x, y, x - ux * sp * 6, y - uy * sp * 6);
+      }
+    }
+    this.squash.n *= Math.pow(.82, k); this.punch *= Math.pow(.9, k);
+  }
+};

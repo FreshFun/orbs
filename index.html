@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ORB-BOUND</title>
+<meta name="claude:search" content="ORB-BOUND is a 2D physics orb game where you roll, jump, grapple, boost and drift through a dark futuristic course. Its menu has Global (social lobby) and Spark (1v1 race) buttons, which need the local game server.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500&family=Sora:wght@300;400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game"></div>
+<div id="keys" class="glass">A/D roll · Space jump · E or click grapple (aim with mouse) · W/S reel · Shift boost · hold S drift · R reset · Esc pause</div>
+<div id="hud" class="glass">Speed <b id="spd">0</b><br>Boost<div class="bar"><i id="en"></i></div>Drift charge<div class="bar"><i id="dr"></i></div></div>
+<div id="msg" role="status"></div>
+<div id="chat" class="glass" hidden><div id="log"></div><input id="say" maxlength="120" placeholder="Press Enter to chat" aria-label="Chat"></div>
+<div id="menu"><div class="glass"><h1>ORB-BOUND</h1>
+<span id="online"><button id="global" class="skew"><i></i>Global</button><button id="spark" class="skew"><i></i>Spark</button></span>
+<input id="name" maxlength="16" placeholder="Username" aria-label="Username">
+<span class="minor"><button id="play">Play solo</button><button id="reset">Solo practice</button><button id="ranks">Ranks</button><button id="garage"></button><button id="shake">Screen shake: on</button><button id="mute">Sound: on</button></span>
+<p id="status"></p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="js/config.js"></script>
+<script src="js/level.js"></script>
+<script src="js/orb.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/net.js"></script>
+<script src="js/main.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

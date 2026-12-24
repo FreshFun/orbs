@@ -1,1 +1,8 @@
-# orbs
+# ORBBOUND
+Run: `npm install`, then `npm start`, then open http://localhost:3000 (Node 18+). Phaser loads from a CDN.
+To race yourself, use two different browsers or one private window. Ratings are saved in data.json.
+Friends on your network can open http://YOUR-IP:3000. Internet play needs the folder hosted on a Node host.
+
+server.js (authoritative physics, matchmaking, ratings, chat), js/net.js (prediction, menu, chat),
+js/orb.js (movement, shared by client and server), js/config.js (tuning).
+style.css (all styling), index.html (page layout).

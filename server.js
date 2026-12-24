@@ -1,0 +1,134 @@
+// Authoritative server: runs the same orb physics as the client from client inputs.
+const http = require('http'), fs = require('fs'), crypto = require('crypto');
+const { Server } = require('socket.io'), Matter = require('matter-js');
+global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
+['config', 'level', 'orb'].forEach(f => require(`./js/${f}.js`));
+
+const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 3200;
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/net.js', 'js/main.js', 'js/ui.js'];
+const server = http.createServer((q, res) => {
+  const f = q.url.split('?')[0].slice(1) || 'index.html';
+  if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : 'text/html; charset=utf-8' });
+  fs.createReadStream(`${__dirname}/${f}`).pipe(res);
+});
+const io = new Server(server, { maxHttpBufferSize: 4096 });
+
+const DB = `${__dirname}/data.json`;
+let db = {}; try { db = JSON.parse(fs.readFileSync(DB)); } catch {}
+const save = () => fs.writeFileSync(DB, JSON.stringify(db));
+const RANKS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master', 'Grandmaster', 'Apex'];
+const rank = r => RANKS[Math.max(0, Math.min(7, Math.floor((r - 1000) / 150)))];
+
+const players = new Set(), queue = new Map(), races = new Map();
+const quiet = { sound() {}, burst() {}, impact() {}, boost() {} };
+let raceNo = 0;
+
+function makeSim() {
+  const engine = Matter.Engine.create(), add = b => (Matter.Composite.add(engine.world, b), b);
+  const solids = OB.level.solids.map(([x, y, w, h, deg = 0, slick]) => ({ slick, body: add(Matter.Bodies.rectangle(x, y, w, h, { isStatic: true, angle: deg * Math.PI / 180, friction: 0 })) }));
+  return new OB.Orb({ matter: { add: { circle: (x, y, r, o) => add(Matter.Bodies.circle(x, y, r, o)) }, world: { step: d => Matter.Engine.update(engine, d) } } }, solids);
+}
+const list = a => Array.isArray(a) && a.length < 12;
+const toInput = m => ({ down: c => m.k.includes(c), hit: c => m.p.includes(c), released: c => m.r.includes(c), aim: { x: +m.a[0] || 0, y: +m.a[1] || 0 } });
+
+function enter(p, room) { p.room = room; p.s.join(room); p.orb.reset(); p.q.length = 0; }
+function leave(p) {
+  queue.delete(p);
+  const race = races.get(p.room);
+  if (race) return finish(race, race.players.find(o => o !== p), false);
+  if (p.room) p.s.leave(p.room);
+  p.room = null;
+}
+function finish(race, winner, crossed) {
+  if (!races.delete(race.id)) return;
+  const loser = race.players.find(o => o !== winner), a = winner.prof, b = loser.prof;
+  const delta = Math.round(32 * (1 - 1 / (1 + 10 ** ((b.r - a.r) / 400))));
+  const time = race.go ? +((Date.now() - race.go) / 1000).toFixed(2) : 0;
+  a.r += delta; b.r = Math.max(0, b.r - delta); a.w++; b.l++;
+  if (crossed) a.best = Math.min(a.best || Infinity, time);
+  for (const p of race.players) {
+    const won = p === winner, me = p.prof;
+    me.history = [{ vs: (won ? b : a).name, won, time }, ...(me.history || [])].slice(0, 10);
+    p.s.emit('end', { won, time, forfeit: !crossed, delta: won ? delta : -delta, r: me.r, rank: rank(me.r) });
+    p.s.leave(race.id); p.room = null;
+  }
+  save();
+}
+function start(a, b) {
+  const race = { id: `race${++raceNo}`, players: [a, b], go: 0 };
+  races.set(race.id, race);
+  for (const p of race.players) {
+    queue.delete(p); if (p.room) p.s.leave(p.room);
+    enter(p, race.id);
+    const o = p === a ? b : a;
+    p.s.emit('race', { vs: o.prof.name, rank: rank(o.prof.r) });
+  }
+  setTimeout(() => { if (races.has(race.id)) { race.go = Date.now(); io.to(race.id).emit('go'); } }, 3000);
+}
+
+io.on('connection', s => {
+  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: 2, n: 0, chat: 0 };
+  players.add(p);
+  s.on('hello', d => {
+    if (typeof d?.token !== 'string' || d.token.length < 16) return;
+    const id = crypto.createHash('sha256').update(d.token).digest('hex');
+    p.prof = db[id] ||= { r: 1000, w: 0, l: 0 };
+    p.prof.name = String(d.name || 'Orb').replace(/[^\w -]/g, '').slice(0, 16) || 'Orb';
+    p.skin = Math.max(0, Math.min(4, d.skin | 0));
+  });
+  s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); } });
+  s.on('queue', () => { if (p.prof && !races.has(p.room)) { leave(p); queue.set(p, Date.now()); } });
+  s.on('leave', () => leave(p));
+  s.on('in', m => { if (p.room && m && list(m.k) && list(m.p) && list(m.r) && list(m.a) && p.q.length < 30) p.q.push(m); });
+  s.on('chat', t => {
+    if (p.room !== 'global' || typeof t !== 'string' || !t.trim() || Date.now() - p.chat < 600) return;
+    p.chat = Date.now(); io.to('global').emit('chat', `${p.prof.name}: ${t.slice(0, 120)}`);
+  });
+  s.on('ranks', () => {
+    const top = Object.values(db).filter(x => x.w + x.l).sort((a, b) => b.r - a.r).slice(0, 10);
+    const me = p.prof;
+    s.emit('ranks', [
+      me ? `You: ${rank(me.r)} ${me.r}, ${me.w}W ${me.l}L, best ${me.best ?? '-'}s` : '',
+      ...top.map((x, i) => `${i + 1}. ${x.name}: ${rank(x.r)} ${x.r}`),
+      ...(me?.history || []).slice(0, 5).map(h => `${h.won ? 'Won' : 'Lost'} vs ${h.vs} (${h.time}s)`)
+    ].join('\n'));
+  });
+  s.on('disconnect', () => { leave(p); players.delete(p); });
+});
+
+// matchmaking: closest ratings first; the allowed gap widens the longer you wait
+setInterval(() => {
+  const w = [...queue.keys()].sort((a, b) => a.prof.r - b.prof.r);
+  for (let i = 0; i + 1 < w.length; i++) {
+    const a = w[i], b = w[i + 1], waited = Date.now() - Math.min(queue.get(a), queue.get(b));
+    if (a.prof !== b.prof && b.prof.r - a.prof.r <= 100 + waited / 20) { start(a, b); i++; }
+  }
+}, 1000);
+
+let last = Date.now(), acc = 0, tick = 0;
+setInterval(() => {
+  const now = Date.now(); acc += Math.min(now - last, 200); last = now;
+  for (; acc >= 1000 / 60; acc -= 1000 / 60) {
+    for (const p of players) {
+      p.credit = Math.min(10, p.credit + 1); // one input per tick on average, so no speed hacks
+      const race = races.get(p.room);
+      if (race && !race.go) { p.q.length = 0; continue; }
+      while (p.room && p.credit >= 1 && p.q.length) {
+        const m = p.q.shift(); p.credit--; p.n = m.n;
+        p.orb.step(toInput(m), quiet);
+        if (race && p.orb.body.position.x > FINISH) finish(race, p, true);
+      }
+    }
+    if (++tick % 3) continue;
+    for (const p of players) {
+      if (!p.room) continue;
+      const { position: q, velocity: v } = p.orb.body;
+      p.s.volatile.emit('snap', {
+        me: { n: p.n, x: q.x, y: q.y, vx: v.x, vy: v.y },
+        others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y])
+      });
+    }
+  }
+}, 8);
+server.listen(PORT, () => console.log(`ORBBOUND on http://localhost:${PORT}`));

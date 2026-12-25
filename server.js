@@ -32,10 +32,16 @@ const server = http.createServer((q, res) => {
 const io = new Server(server, { maxHttpBufferSize: 4096 });
 
 const DB = `${__dirname}/data.json`;
-let db = {}; try { db = JSON.parse(fs.readFileSync(DB)); } catch {}
-const save = () => fs.writeFileSync(DB, JSON.stringify(db));
-const RANKS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master', 'Grandmaster', 'Apex'];
-const rank = r => RANKS[Math.max(0, Math.min(7, Math.floor((r - 1000) / 150)))];
+let db = {}; try { db = JSON.parse(fs.readFileSync(DB)); } catch (e) { if (e.code !== 'ENOENT') fs.renameSync(DB, `${DB}.damaged`); } // keep a damaged file so it can be rescued
+// write a copy, then swap it in, so a crash halfway can't wipe everyone's progress
+const save = () => { fs.writeFileSync(`${DB}.tmp`, JSON.stringify(db)); fs.renameSync(`${DB}.tmp`, DB); };
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { save(); process.exit(); });
+const rank = r => OB.RANKS[OB.rankOf(r)].name;
+// what a player has done so far; decides which orbs are unlocked
+const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
+const DEFAULT = OB.SKINS[0].id;
+const allowed = (id, me) => { const k = OB.SKINS.find(k => k.id === id); return k && OB.unlocked(k, me) ? k.id : DEFAULT; };
+const openSkins = me => OB.SKINS.filter(k => OB.unlocked(k, me)).map(k => k.id);
 
 const played = t => t >= 3600 ? `${t / 3600 | 0}h ${t % 3600 / 60 | 0}m` : `${t / 60 | 0}m`;
 function claim(id, raw) {
@@ -86,6 +92,7 @@ function finish(race, winner, crossed) {
   const delta = Math.round(32 * (1 - 1 / (1 + 10 ** ((b.r - a.r) / 400))));
   const time = race.go ? +((Date.now() - race.go) / 1000).toFixed(2) : 0;
   a.r += delta; b.r = Math.max(0, b.r - delta); a.w++; b.l++;
+  a.peak = Math.max(a.peak || 0, a.r); // a rank reached once keeps its orb unlocked
   if (crossed) a.best = Math.min(a.best || Infinity, time);
   for (const p of race.players) {
     const won = p === winner, me = p.prof;
@@ -112,7 +119,7 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: OB.SKINS[0].id, n: 0, chat: 0, typed: 0, ev: [] };
+  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, n: 0, chat: 0, typed: 0, ev: [] };
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
@@ -120,12 +127,15 @@ io.on('connection', s => {
     if (typeof d?.token !== 'string' || d.token.length < 16) return;
     const { prof, error } = claim(sha(d.token), d.name);
     if (prof) {
-      p.prof = prof;
-      p.skin = (OB.SKINS.find(k => k.id === d.skin) || OB.SKINS[0]).id;
-      s.emit('you', isOwner(prof));
+      const me = stats(prof);
+      if (p.prof !== prof) p.open = openSkins(me);
+      p.prof = prof; p.skin = allowed(d.skin, me);
+      s.emit('you', me);
     }
     if (typeof reply === 'function') reply({ name: prof?.name, error });
   });
+  // look up saved progress for the menu, without claiming a name
+  s.on('who', token => { if (typeof token === 'string') s.emit('you', stats(p.prof || db[sha(token)])); });
   s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); } });
   s.on('queue', () => { if (p.prof && !races.has(p.room)) { leave(p); queue.set(p, Date.now()); } });
   s.on('leave', () => leave(p));
@@ -140,7 +150,7 @@ io.on('connection', s => {
       // takes the name back if someone else got it first, or you switched browsers
       for (const x of Object.values(db)) if (x !== p.prof) { if (fold(x.name).includes(fold(OWNER_NAME))) x.name = spare(); delete x.holder; }
       p.prof.holder = true; p.prof.name = OWNER_NAME; save();
-      s.emit('you', true); s.emit('named', OWNER_NAME); return s.emit('notice', `You are ${OWNER_NAME} now`);
+      s.emit('you', stats(p.prof)); s.emit('named', OWNER_NAME); return s.emit('notice', `You are ${OWNER_NAME} now`);
     }
     io.to('global').emit('chat', { id: s.id, name: p.prof.name, owner: isOwner(p.prof), text: clean(text.slice(0, 120)) });
   });
@@ -150,15 +160,15 @@ io.on('connection', s => {
   });
   s.on('board', () => {
     const me = p.prof, all = Object.values(db);
-    const top = (has, value, show) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x), isOwner(x)]);
+    const top = (has, value, show, rankShown) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x), isOwner(x), rankShown && OB.rankOf(x.r)]);
     s.emit('board', {
-      ranked: top(x => x.w + x.l, x => x.r, x => `${rank(x.r)} ${x.r}`),
+      ranked: top(x => x.w + x.l, x => x.r, x => `${rank(x.r)} ${x.r}`, true),
       time: top(x => x.t, x => x.t, x => played(x.t)),
       mine: me ? [`You: ${rank(me.r)} ${me.r}, ${me.w}W ${me.l}L, best ${me.best ?? '-'}s, played ${played(me.t || 0)}`,
         ...(me.history || []).slice(0, 5).map(h => `${h.won ? 'Won' : 'Lost'} vs ${h.vs} (${h.time}s)`)].join('\n') : ''
     });
   });
-  s.on('disconnect', () => { leave(p); players.delete(p); io.emit('count', players.size); });
+  s.on('disconnect', () => { leave(p); players.delete(p); if (p.prof) save(); io.emit('count', players.size); });
 });
 
 // time played: seconds spent in Global or a race, counted once per profile even with two tabs open
@@ -166,6 +176,14 @@ let ticks = 0;
 setInterval(() => {
   for (const prof of new Set([...players].filter(p => p.room && p.prof).map(p => p.prof))) prof.t = (prof.t || 0) + 1;
   if (++ticks % 30 === 0) save();
+  // tell players about orbs they just unlocked, and take off any they no longer have (the owner name moved)
+  for (const p of players) if (p.prof) {
+    const me = stats(p.prof), open = openSkins(me), fresh = open.filter(id => !p.open.includes(id));
+    p.skin = allowed(p.skin, me);
+    if (fresh.length || open.length !== p.open.length) p.s.emit('you', me);
+    if (fresh.length && !me.owner) { save(); p.s.emit('unlock', fresh); }
+    p.open = open;
+  }
 }, 1000);
 
 // matchmaking: closest ratings first; the allowed gap widens the longer you wait
@@ -188,6 +206,7 @@ setInterval(() => {
       while (p.room && p.credit >= 1 && p.q.length) {
         const m = p.q.shift(); p.credit--; p.n = m.n;
         p.orb.step(OB.toInput(m), p.fx);
+        if (p.orb.hook?.t === 1) p.prof.hooks = (p.prof.hooks || 0) + 1; // t is 1 only on the tick it grabs a wall
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);
       }
     }

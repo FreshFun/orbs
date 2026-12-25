@@ -4,7 +4,7 @@
   const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   let skin = OB.SKINS.find(s => s.id === get('skin')) || OB.SKINS[0], seq = 0, others = [], layer, stage, searching = false;
-  let owner = false, selfTag, pinged = 0;
+  let owner = false, me = null, selfTag, pinged = 0; // me: this player's saved progress, sent by the server
   const pic = (src, className, alt) => Object.assign(new Image(), { src, className, alt });
   let sent; // the controls sent for the current tick
   const silent = { sound() {}, burst() {}, impact() {}, boost() {} };
@@ -14,15 +14,38 @@
   const wear = () => {
     OB.skin = skin;
     $('orbList').replaceChildren(...OB.SKINS.map(s => {
-      const b = document.createElement('button'), img = new Image(), label = document.createElement('small');
-      b.className = 'orb'; b.setAttribute('aria-pressed', s === skin);
-      img.src = s.icon || s.img; img.alt = ''; label.textContent = s === skin ? 'Equipped' : 'Equip';
+      const b = document.createElement('button'), img = new Image(), label = document.createElement('small'), open = OB.unlocked(s, me);
+      b.className = 'orb'; b.setAttribute('aria-pressed', s === skin); b.disabled = !open;
+      img.src = s.icon || s.img; img.alt = ''; label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
       b.append(img, s.name, label);
+      if (!open && s.need) { // how far along they are
+        const { stat, n, from = 0, per = 1, unit } = s.need, v = Math.max(from, me?.[stat] || 0), bar = document.createElement('div'), fill = document.createElement('i'), count = document.createElement('small');
+        bar.className = 'bar'; fill.style.width = (v - from) / (n - from) * 100 + '%'; bar.append(fill);
+        count.className = 'count'; count.textContent = `${Math.floor(v / per)} / ${n / per}${unit}`; b.append(bar, count);
+      }
       b.onclick = () => { skin = s; put('skin', s.id); wear(); hello(); };
       return b;
     }));
   };
   wear();
+  // rank badges: a shield whose emblem gets fancier with each rank
+  const RANK_ART = [
+    ['#f2b27c', '#8a4a1c', '<path d="M20 34l12-9 12 9"/>'],
+    ['#f6f9ff', '#77849c', '<path d="M20 30l12-9 12 9M20 40l12-9 12 9"/>'],
+    ['#ffeaa3', '#b9790a', '<path d="M20 26l12-9 12 9M20 35l12-9 12 9M20 44l12-9 12 9"/>'],
+    ['#d8fff4', '#2f8a8c', '<path d="M32 15l11 16-11 17-11-17z"/><path d="M21 31h22M32 15v33"/>'],
+    ['#dcf3ff', '#2374dd', '<path d="M22 19h20l7 9-17 20-17-20z"/><path d="M15 28h34M22 19l5 9 5 20 5-20 5-9M27 28l5-9 5 9"/>'],
+    ['#ffd0ee', '#7d6bff', '<ellipse cx="32" cy="31" rx="12" ry="15" fill="url(#o)"/><path d="M25 24q4-6 9-5"/>'],
+    ['#ff8d9b', '#8f0e2e', '<path d="M17 23l8 7 7-13 7 13 8-7-4 19H21z" fill="#ffd45e" stroke="#fff0b8"/><path d="M21 46h22" stroke="#ffd45e"/>']
+  ];
+  const badges = RANK_ART.map(([hi, lo, art]) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${hi}"/><stop offset="1" stop-color="${lo}"/></linearGradient><linearGradient id="o" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff9fd8"/><stop offset=".35" stop-color="#ffe9a8"/><stop offset=".6" stop-color="#8ff5d2"/><stop offset="1" stop-color="#8aa2ff"/></linearGradient></defs><path d="M32 2l25 9v21c0 15-11 24-25 30C18 56 7 47 7 32V11z" fill="url(#g)"/><path d="M32 8l19 7v17c0 11-8 18-19 23-11-5-19-12-19-23V15z" fill="#0b1630" fill-opacity=".78"/><g fill="none" stroke="${hi}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${art}</g></svg>`));
+  const showRanks = () => $('tiers').replaceChildren(...OB.RANKS.map((k, i) => {
+    const li = document.createElement('li'), name = document.createElement('b'), need = document.createElement('small'), mine = !!me && OB.rankOf(me.r) === i;
+    name.textContent = k.name; need.textContent = mine ? `You: ${me.r}` : i ? `${k.from} rating` : 'Start here';
+    if (mine) li.className = 'mine';
+    li.append(pic(badges[i], '', ''), name, need); return li;
+  }));
+  showRanks();
   let nameError = '';
   // the server checks the username first; `then` only runs if it's free
   const hello = then => {
@@ -117,7 +140,7 @@
   };
 
   const view = v => { for (const id of ['home', 'orbs', 'board']) $(id).hidden = id !== v; };
-  $('orbsTab').onclick = () => view('orbs');
+  $('orbsTab').onclick = () => { socket?.emit('who', token); view('orbs'); };
   $('back').onclick = $('boardBack').onclick = () => view('home');
   if (!socket) { $('global').onclick = $('spark').onclick = $('ranks').onclick = () => { $('status').textContent = 'Online play needs the game server. Run it from the source zip (see README).'; }; return; }
 
@@ -131,9 +154,10 @@
     if (searching) { socket.emit('leave'); return search(false); }
     hello(() => { setMode('practice'); search(true); socket.emit('queue'); });
   };
-  const fill = (id, rows) => $(id).replaceChildren(...(rows.length ? rows : [['Nobody yet', '']]).map(([name, value, boss]) => {
+  const fill = (id, rows) => $(id).replaceChildren(...(rows.length ? rows : [['Nobody yet', '']]).map(([name, value, boss, tier]) => {
     const li = document.createElement('li'), v = document.createElement('span');
     v.textContent = value; if (boss) li.append(pic('img/diamond.png', 'gem', 'Owner'));
+    if (tier >= 0 && tier !== false) v.prepend(pic(badges[tier], 'gem', ''));
     li.append(name, v); return li;
   }));
   $('ranks').onclick = () => { hello(); view('board'); $('mine').textContent = 'Loading…'; socket.emit('board'); };
@@ -187,7 +211,18 @@
     if (boss) { d.append(pic('img/owner.png', 'owner', 'Owner')); }
     d.append(text); $('log').append(d); while ($('log').children.length > 8) $('log').firstChild.remove();
   };
-  socket.on('you', v => { owner = v; });
+  socket.on('connect', () => socket.emit('who', token)); // coming back: fetch saved progress
+  socket.on('you', v => {
+    me = v; owner = v.owner;
+    if (!OB.unlocked(skin, me)) skin = OB.SKINS[0];
+    wear(); showRanks();
+  });
+  let toastEnd;
+  socket.on('unlock', ids => {
+    const got = OB.SKINS.filter(s => ids.includes(s.id));
+    $('toast').replaceChildren(...got.map(s => pic(s.icon || s.img, '', '')), `${got.map(s => s.name).join(' and ')} unlocked! Open Orbs to equip.`);
+    $('toast').hidden = false; clearTimeout(toastEnd); toastEnd = setTimeout(() => { $('toast').hidden = true; }, 6000);
+  });
   socket.on('notice', line);
   socket.on('typing', ({ id, on }) => { if (net.mode === 'global') dots(id, on); });
   socket.on('chat', ({ id, name, text, owner: boss }) => {

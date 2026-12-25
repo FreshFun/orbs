@@ -9,10 +9,23 @@ window.OB = {
 };
 // Skins: put a square transparent PNG in img/ and add a line here. The first one is the default.
 // color is used for the speed trail.
+// Locks: `admin: true` is for the owner only. `need` unlocks the skin once the player's saved stat reaches n:
+// t = seconds played, w = races won, hooks = times hooked onto a wall, peak = highest rating ever reached.
 OB.SKINS = [
   { id: 'glass', name: 'Glass', img: 'img/glass.png', color: 0xaee4ff },
   // animated: img is a sheet of 128px frames, 8 per row; icon is the moving preview on the Orbs screen
-  { id: 'vortex', name: 'Vortex', img: 'img/vortex.webp', icon: 'img/vortex-icon.webp', frames: 32, ms: 60, color: 0x3fc4ff },
-  { id: 'night', name: 'Night', img: 'img/night.webp', icon: 'img/night-icon.webp', frames: 30, ms: 30, color: 0x3fa6a6 }
+  { id: 'vortex', name: 'Vortex', img: 'img/vortex.webp', icon: 'img/vortex-icon.webp', frames: 32, ms: 60, color: 0x3fc4ff, admin: true },
+  { id: 'night', name: 'Night', img: 'img/night.webp', icon: 'img/night-icon.webp', frames: 30, ms: 30, color: 0x3fa6a6, need: { stat: 'hooks', n: 50, unit: ' hooks', text: 'Hook onto walls 50 times' } },
+  { id: 'copper', name: 'Copper', img: 'img/copper.png', color: 0xd9924a, need: { stat: 't', n: 600, per: 60, unit: ' min', text: 'Play for 10 minutes' } },
+  { id: 'godspeed', name: 'Godspeed', img: 'img/godspeed.png', color: 0xffd76b, need: { stat: 'peak', n: 1300, from: 1000, unit: '', text: 'Reach Gold rank' } },
+  { id: 'azure', name: 'Azure', img: 'img/azure.png', color: 0x3f8cff, need: { stat: 'w', n: 8, unit: ' wins', text: 'Win 8 races' } }
 ];
+// used by the server to decide, and by the menu to show it
+OB.unlocked = (skin, me) => !!me?.owner || (!skin.admin && (!skin.need || (me?.[skin.need.stat] || 0) >= skin.need.n));
+// Ranks, lowest first. Everyone starts at 1000 rating; `from` is the rating a rank starts at.
+OB.RANKS = [
+  { name: 'Bronze', from: 0 }, { name: 'Silver', from: 1150 }, { name: 'Gold', from: 1300 }, { name: 'Platinum', from: 1450 },
+  { name: 'Diamond', from: 1600 }, { name: 'Opal', from: 1750 }, { name: 'Grandmaster', from: 1900 }
+];
+OB.rankOf = r => Math.max(0, OB.RANKS.filter(k => r >= k.from).length - 1); // index into OB.RANKS
 OB.MAP_ROLL = 3500; // ms the Race map roll takes before the countdown (not ROLL: that is the rolling friction above)

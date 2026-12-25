@@ -31,11 +31,77 @@ const server = http.createServer((q, res) => {
 });
 const io = new Server(server, { maxHttpBufferSize: 4096 });
 
-const DB = `${__dirname}/data.json`;
-let db = {}; try { db = JSON.parse(fs.readFileSync(DB)); } catch (e) { if (e.code !== 'ENOENT') fs.renameSync(DB, `${DB}.damaged`); } // keep a damaged file so it can be rescued
+// Everyone's progress lives in `db` while the server runs. It is kept safe in one of two places:
+// - an Upstash Redis database, when its two keys are set in the server's environment (needed on hosts that wipe files)
+// - otherwise data.json, next to this file
+const envKey = n => (process.env[n] || '').trim().replace(/^["']|["']$/g, '');
+const DB_URL = envKey('UPSTASH_REDIS_REST_URL'), DB_TOKEN = envKey('UPSTASH_REDIS_REST_TOKEN'), ONLINE = !!(DB_URL || DB_TOKEN);
+const DB = `${__dirname}/data.json`, TABLE = 'orbbound:players', born = Date.now();
+let db = {}, stopping = false;
+const readFile = () => { try { db = JSON.parse(fs.readFileSync(DB)); } catch (e) { if (e.code !== 'ENOENT') fs.renameSync(DB, `${DB}.damaged`); } }; // keep a damaged file so it can be rescued
 // write a copy, then swap it in, so a crash halfway can't wipe everyone's progress
-const save = () => { fs.writeFileSync(`${DB}.tmp`, JSON.stringify(db)); fs.renameSync(`${DB}.tmp`, DB); };
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { save(); process.exit(); });
+const writeFile = () => { fs.writeFileSync(`${DB}.tmp`, JSON.stringify(db)); fs.renameSync(`${DB}.tmp`, DB); };
+
+const redis = async (...command) => {
+  const res = await fetch(DB_URL, { method: 'POST', headers: { Authorization: `Bearer ${DB_TOKEN}` }, body: JSON.stringify(command), signal: AbortSignal.timeout(10000) });
+  const { result, error } = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (error || !res.ok) throw Object.assign(new Error(error || `HTTP ${res.status}`), { refused: res.status >= 400 && res.status < 500 && res.status !== 429 });
+  return result;
+};
+const stored = new Map(); // what the database holds for each player, so only players who changed are sent
+const push = async () => {
+  const rows = Object.keys(db).map(id => [id, JSON.stringify(db[id])]).filter(([id, text]) => stored.get(id) !== text);
+  for (let i = 0; i < rows.length; i += 100) {
+    const part = rows.slice(i, i + 100);
+    await redis('HSET', TABLE, ...part.flat());
+    for (const [id, text] of part) stored.set(id, text);
+  }
+};
+// take in players that another copy of the server saved, leaving alone anyone who has unsaved changes here
+const pull = async () => {
+  const got = await redis('HGETALL', TABLE) || [], rows = Array.isArray(got) ? got.flatMap((id, i) => i % 2 ? [] : [[id, got[i + 1]]]) : Object.entries(got);
+  for (const [id, text] of rows) {
+    if (stored.get(id) === text || (db[id] && JSON.stringify(db[id]) !== stored.get(id))) continue;
+    const prof = db[id] ||= {};
+    for (const k of Object.keys(prof)) delete prof[k];
+    Object.assign(prof, JSON.parse(text)); stored.set(id, text);
+  }
+  return rows.length;
+};
+// one save at a time; if one fails, the next one (30 s later at most) sends the same changes again
+let saving = Promise.resolve(true), waiting = false;
+const save = () => {
+  if (!ONLINE) return writeFile();
+  if (!waiting) {
+    waiting = true;
+    saving = saving.then(() => { waiting = false; return push(); }).then(() => true, e => { console.error('Could not save to the database, will try again:', e.message); return false; });
+  }
+  return saving;
+};
+// During an update the old and new server overlap for a minute or two, and the old one saves last.
+// So for the first 10 minutes, look for newer progress when someone arrives. null = nothing to wait for.
+let pulling = null;
+const catchUp = () => !ONLINE || Date.now() - born > 600000 ? null : pulling ||= pull().catch(e => console.error('Could not check the database:', e.message)).finally(() => { pulling = null; });
+const pause = ms => new Promise(done => setTimeout(done, ms));
+const load = async () => {
+  if (!ONLINE) { readFile(); return console.log('Saving progress to data.json'); }
+  if (!DB_URL.startsWith('https://') || !DB_TOKEN) { console.error('Set both UPSTASH_REDIS_REST_URL (starts with https://) and UPSTASH_REDIS_REST_TOKEN'); return process.exit(1); }
+  // never open the game without the saved progress: names would look free and people would start from zero
+  for (;;) try {
+    await redis('SET', 'orbbound:started', new Date().toISOString()); // fails here, not mid-game, if the key is read-only
+    if (!await pull()) { readFile(); if (!await save()) throw new Error('first save failed'); } // new database: bring data.json along
+    return console.log(`Saving progress to the online database (${Object.keys(db).length} players)`);
+  } catch (e) {
+    console.error('Could not open the database:', e.message);
+    if (e.refused) return process.exit(1); // wrong key: waiting won't fix it
+    await pause(5000);
+  }
+};
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => {
+  if (stopping) return; stopping = true;
+  if (ONLINE) for (let i = 0; i < 5 && !await save(); i++) await pause(2000); else save();
+  process.exit();
+});
 const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
 const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, words: prof?.words || 0, discord: prof?.discord || 0, r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
@@ -123,8 +189,10 @@ io.on('connection', s => {
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
-  s.on('hello', (d, reply) => {
+  s.on('hello', async (d, reply) => {
     if (typeof d?.token !== 'string' || d.token.length < 16) return;
+    const wait = catchUp(); if (wait) await (p.ready = wait);
+    if (!players.has(p)) return; // left while we were looking
     const { prof, error } = claim(sha(d.token), d.name);
     if (prof) {
       const me = stats(prof);
@@ -135,10 +203,11 @@ io.on('connection', s => {
     if (typeof reply === 'function') reply({ name: prof?.name, error });
   });
   // look up saved progress for the menu, without claiming a name
-  s.on('who', token => { if (typeof token === 'string') s.emit('you', stats(p.prof || db[sha(token)])); });
+  s.on('who', async token => { if (typeof token !== 'string') return; const wait = catchUp(); if (wait) await wait; s.emit('you', stats(p.prof || db[sha(token)])); });
   // opened the Discord invite. The game can't see who is really in the server, so opening it is what counts
-  s.on('discord', token => {
+  s.on('discord', async token => {
     if (typeof token !== 'string' || token.length < 16) return;
+    const wait = catchUp(); if (wait) await wait;
     const prof = p.prof || (db[sha(token)] ||= { r: 1000, w: 0, l: 0 });
     if (prof.discord) return;
     const before = openSkins(stats(prof)); prof.discord = 1; save();
@@ -169,7 +238,8 @@ io.on('connection', s => {
     if (p.room !== 'global' || (on && Date.now() - p.typed < 500)) return;
     p.typed = on ? Date.now() : 0; s.to('global').emit('typing', { id: s.id, on: !!on });
   });
-  s.on('board', () => {
+  s.on('board', async () => {
+    if (p.ready) await p.ready;
     const me = p.prof, all = Object.values(db);
     const top = (has, value, show, rankShown) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x), isOwner(x), rankShown && OB.rankOf(x.r)]);
     s.emit('board', {
@@ -232,4 +302,4 @@ setInterval(() => {
     }
   }
 }, 8);
-server.listen(PORT, () => console.log(`ORBBOUND on http://localhost:${PORT}`));
+load().then(() => server.listen(PORT, () => console.log(`ORBBOUND on http://localhost:${PORT}`)));

@@ -104,7 +104,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => {
 });
 const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
-const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, words: prof?.words || 0, discord: prof?.discord || 0, r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
+const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
 const DEFAULT = OB.SKINS[0].id;
 const allowed = (id, me) => { const k = OB.SKINS.find(k => k.id === id); return k && OB.unlocked(k, me) ? k.id : DEFAULT; };
 const openSkins = me => OB.SKINS.filter(k => OB.unlocked(k, me)).map(k => k.id);
@@ -288,6 +288,7 @@ setInterval(() => {
         const m = p.q.shift(); p.credit--; p.n = m.n;
         p.orb.step(OB.toInput(m), p.fx);
         if (p.orb.hook?.t === 1) p.prof.hooks = (p.prof.hooks || 0) + 1; // t is 1 only on the tick it grabs a wall
+        if (p.orb.jumped) p.prof.jumps = (p.prof.jumps || 0) + 1;
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);
       }
     }

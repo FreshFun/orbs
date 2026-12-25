@@ -54,6 +54,7 @@ OB.Orb = class {
     return null;
   }
   step(input, fx) {
+    this.jumped = false; // true only on a tick that jumps, so the server can count them
     if (input.hit('KeyR')) this.reset();
     const C = OB, b = this.body, p = b.position;
     let vx = b.velocity.x, vy = b.velocity.y;
@@ -94,7 +95,7 @@ OB.Orb = class {
       const n = g || { nx: 0, ny: -1 }, into = vx * n.nx + vy * n.ny;
       if (into < 0) { vx -= into * n.nx; vy -= into * n.ny; }
       vx += n.nx * C.JUMP * .5; vy = Math.min(vy, 0) * .5 + Math.min(n.ny, -.5) * C.JUMP;
-      this.buffer = this.coyote = 0; this.ground = null; fx.sound(260, .1, 'sine');
+      this.buffer = this.coyote = 0; this.ground = null; this.jumped = true; fx.sound(260, .1, 'sine');
     }
     if (input.released('Space') && vy < 0 && !this.hook) vy *= C.JUMP_CUT;
 

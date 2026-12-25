@@ -33,7 +33,7 @@ OB.FX = class {
   trailFor(trail, p, sp, color) {
     const g = this.g;
     trail.push({ x: p.x, y: p.y }); if (trail.length > 22) trail.shift();
-    trail.forEach((q, i) => { if (i && sp > 4) { const o = trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, sp > 16 ? 0xffb36b : color, i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
+    trail.forEach((q, i) => { if (i && sp > 4) { const o = trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, color === 'rainbow' ? Phaser.Display.Color.HSVToRGB((this.scene.time.now / 2500 + i / 22) % 1, .85, 1).color : sp > 16 ? 0xffb36b : color, i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
   }
   draw(orb, dt) {
     const g = this.g.clear(), p = orb.view || orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;

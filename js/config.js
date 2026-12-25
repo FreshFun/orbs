@@ -8,9 +8,9 @@ window.OB = {
   IMPACT: 8, REBOUND: 0.38
 };
 // Skins: put a square transparent PNG in img/ and add a line here. The first one is the default.
-// color is used for the speed trail.
+// color is used for the speed trail; 'rainbow' cycles through every color.
 // Locks: `admin: true` is for the owner only. `need` unlocks the skin once the player's saved stat reaches n:
-// t = seconds played, w = races won, hooks = times hooked onto a wall, peak = highest rating ever reached,
+// t = seconds played, w = races won, hooks = times hooked onto a wall, jumps = times jumped, peak = highest rating ever reached,
 // words = words said in Global chat, discord = 1 once they've opened the Discord invite (`link`) from the Orbs screen.
 OB.SKINS = [
   { id: 'glass', name: 'Glass', img: 'img/glass.png', color: 0xaee4ff },
@@ -23,7 +23,8 @@ OB.SKINS = [
   { id: 'razor', name: 'Razor', img: 'img/razor.png', color: 0xff2a2a, need: { stat: 'w', n: 20, unit: ' wins', text: 'Win 20 races' } },
   { id: 'chromium', name: 'Chromium', img: 'img/chromium.png', color: 0x4aa8ff, need: { stat: 'discord', n: 1, link: 'https://discord.gg/myUCfRwBTB', text: 'Tap to join our Discord' } },
   { id: 'energy', name: 'Energy', img: 'img/energy.png', color: 0xffee55, need: { stat: 'words', n: 100, unit: ' words', text: 'Say 100 words in Global chat' } },
-  { id: 'mystic', name: 'Mystic', img: 'img/mystic.png', color: 0xc85cff, need: { stat: 'peak', n: 1600, from: 1000, unit: '', text: 'Reach Diamond rank' } }
+  { id: 'mystic', name: 'Mystic', img: 'img/mystic.png', color: 0xc85cff, need: { stat: 'peak', n: 1150, from: 1000, unit: '', text: 'Reach Silver rank' } },
+  { id: 'rgb', name: 'RGB', img: 'img/rgb.webp', icon: 'img/rgb-icon.webp', frames: 32, ms: 80, color: 'rainbow', need: { stat: 'jumps', n: 10000, unit: ' jumps', text: 'Jump 10,000 times' } }
 ];
 // used by the server to decide, and by the menu to show it
 OB.unlocked = (skin, me) => !!me?.owner || (!skin.admin && (!skin.need || (me?.[skin.need.stat] || 0) >= skin.need.n));

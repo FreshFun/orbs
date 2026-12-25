@@ -1,13 +1,13 @@
 // Orb movement: rolling, jumping, rope constraint, boost, drift, contacts.
 OB.Orb = class {
-  constructor(scene, solids) {
+  constructor(scene, solids, level = OB.level) {
     const M = Phaser.Physics.Matter.Matter;
-    this.M = M; this.solids = solids; this.scene = scene;
+    this.level = level; this.M = M; this.solids = solids; this.scene = scene;
     this.body = scene.matter.add.circle(0, 0, OB.R, { friction: 0, frictionStatic: 0, frictionAir: 0, restitution: 0, inertia: Infinity });
     this.reset();
   }
   reset() {
-    this.M.Body.setPosition(this.body, OB.level.spawn); this.M.Body.setVelocity(this.body, { x: 0, y: 0 });
+    this.M.Body.setPosition(this.body, this.level.spawn); this.M.Body.setVelocity(this.body, { x: 0, y: 0 });
     Object.assign(this, { energy: 100, drift: 0, coyote: 0, buffer: 0, hook: null, ground: null, touching: new Set(), angle: 0, spin: 0, face: 1, drifting: false });
   }
   // closest surface point on every solid near the orb
@@ -112,7 +112,7 @@ OB.Orb = class {
     const before = { x: vx, y: vy + C.G };
     this.scene.matter.world.step(1000 / 60);
     this.resolve(before, input, fx);
-    if (p.y > OB.level.h + 100) this.reset();
+    if (p.y > this.level.h + 100) this.reset();
   }
   resolve(v, input, fx) {
     const list = this.contacts(), seen = new Set(), p = this.body.position;

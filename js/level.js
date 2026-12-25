@@ -15,3 +15,19 @@ OB.level = (() => {
   }
   return { w: 3600, h: 1400, spawn: { x: 250, y: 1100 }, solids: s };
 })();
+// The Race track: a start, a run of obstacle sections, then the finish. Floor top is y = 1200, no pits.
+// Reorder or repeat names in `order` to change its length.
+OB.race = (() => {
+  const parts = {
+    hurdles: [[250,1165,40,70],[650,1150,40,100],[1050,1135,40,130]],
+    steps: [[200,1080,220,36],[500,960,220,36],[800,840,220,36],[1050,1035,60,330]],
+    weave: [[300,575,60,1090],[650,1150,40,100],[1000,575,60,1090],[1300,1150,40,100]],
+    kicker: [[300,1165,330,30,-18],[800,1100,50,200,0,1],[1150,1080,200,36],[800,600,150,36]],
+    blocks: [[300,1165,200,70],[700,1130,260,140],[1150,1165,200,70],[500,720,150,36],[1100,720,150,36]]
+  };
+  const order = ['hurdles', 'steps', 'weave', 'kicker', 'blocks', 'weave', 'steps', 'kicker'];
+  const start = 600, size = 1500, finish = start + order.length * size + 200, w = finish + 400;
+  const solids = [[w / 2, 1240, w, 80], [w / 2, 0, w, 60], [0, 650, 80, 1300], [w, 650, 80, 1300]];
+  order.forEach((name, i) => parts[name].forEach(([x, ...rest]) => solids.push([start + i * size + x, ...rest])));
+  return { w, h: 1400, spawn: { x: 250, y: 1100 }, finish, solids };
+})();

@@ -4,12 +4,12 @@ const { Server } = require('socket.io'), Matter = require('matter-js');
 global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb'].forEach(f => require(`./js/${f}.js`));
 
-const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 3200;
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/net.js', 'js/main.js', 'js/ui.js', ...OB.SKINS.map(s => s.img)];
+const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || OB.race.finish;
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/net.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : f.endsWith('png') ? 'image/png' : 'text/html; charset=utf-8' });
+  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : f.endsWith('png') ? 'image/png' : f.endsWith('webp') ? 'image/webp' : 'text/html; charset=utf-8' });
   fs.createReadStream(`${__dirname}/${f}`).pipe(res);
 });
 const io = new Server(server, { maxHttpBufferSize: 4096 });
@@ -20,19 +20,27 @@ const save = () => fs.writeFileSync(DB, JSON.stringify(db));
 const RANKS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master', 'Grandmaster', 'Apex'];
 const rank = r => RANKS[Math.max(0, Math.min(7, Math.floor((r - 1000) / 150)))];
 
+const played = t => t >= 3600 ? `${t / 3600 | 0}h ${t % 3600 / 60 | 0}m` : `${t / 60 | 0}m`;
 const players = new Set(), queue = new Map(), races = new Map();
-const quiet = { sound() {}, burst() {}, impact() {}, boost() {} };
+// note each orb's visual effects so the other players in the room can replay them
+const round = n => Math.round(n * 100) / 100;
+const recorder = p => ({
+  sound() {},
+  burst: (...a) => p.ev.push(['burst', ...a.map(round)]),
+  impact: (...a) => p.ev.push(['impact', ...a.map(round)]),
+  boost: (at, x, y) => p.ev.push(['boost', ...[at.x, at.y, x, y].map(round)])
+});
 let raceNo = 0;
 
-function makeSim() {
+function makeSim(level = OB.level) {
   const engine = Matter.Engine.create(), add = b => (Matter.Composite.add(engine.world, b), b);
-  const solids = OB.level.solids.map(([x, y, w, h, deg = 0, slick]) => ({ slick, body: add(Matter.Bodies.rectangle(x, y, w, h, { isStatic: true, angle: deg * Math.PI / 180, friction: 0 })) }));
-  return new OB.Orb({ matter: { add: { circle: (x, y, r, o) => add(Matter.Bodies.circle(x, y, r, o)) }, world: { step: d => Matter.Engine.update(engine, d) } } }, solids);
+  const solids = level.solids.map(([x, y, w, h, deg = 0, slick]) => ({ slick, body: add(Matter.Bodies.rectangle(x, y, w, h, { isStatic: true, angle: deg * Math.PI / 180, friction: 0 })) }));
+  return new OB.Orb({ matter: { add: { circle: (x, y, r, o) => add(Matter.Bodies.circle(x, y, r, o)) }, world: { step: d => Matter.Engine.update(engine, d) } } }, solids, level);
 }
 const list = a => Array.isArray(a) && a.length < 12;
 const toInput = m => ({ down: c => m.k.includes(c), hit: c => m.p.includes(c), released: c => m.r.includes(c), aim: { x: +m.a[0] || 0, y: +m.a[1] || 0 } });
 
-function enter(p, room) { p.room = room; p.s.join(room); p.orb.reset(); p.q.length = 0; }
+function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.race); p.q.length = 0; p.ev = []; }
 function leave(p) {
   queue.delete(p);
   const race = races.get(p.room);
@@ -68,8 +76,10 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: OB.SKINS[0].id, n: 0, chat: 0 };
+  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: OB.SKINS[0].id, n: 0, chat: 0, ev: [] };
+  p.fx = recorder(p);
   players.add(p);
+  io.emit('count', players.size);
   s.on('hello', d => {
     if (typeof d?.token !== 'string' || d.token.length < 16) return;
     const id = crypto.createHash('sha256').update(d.token).digest('hex');
@@ -85,17 +95,25 @@ io.on('connection', s => {
     if (p.room !== 'global' || typeof t !== 'string' || !t.trim() || Date.now() - p.chat < 600) return;
     p.chat = Date.now(); io.to('global').emit('chat', { id: s.id, name: p.prof.name, text: t.trim().slice(0, 120) });
   });
-  s.on('ranks', () => {
-    const top = Object.values(db).filter(x => x.w + x.l).sort((a, b) => b.r - a.r).slice(0, 10);
-    const me = p.prof;
-    s.emit('ranks', [
-      me ? `You: ${rank(me.r)} ${me.r}, ${me.w}W ${me.l}L, best ${me.best ?? '-'}s` : '',
-      ...top.map((x, i) => `${i + 1}. ${x.name}: ${rank(x.r)} ${x.r}`),
-      ...(me?.history || []).slice(0, 5).map(h => `${h.won ? 'Won' : 'Lost'} vs ${h.vs} (${h.time}s)`)
-    ].join('\n'));
+  s.on('board', () => {
+    const me = p.prof, all = Object.values(db);
+    const top = (has, value, show) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x)]);
+    s.emit('board', {
+      ranked: top(x => x.w + x.l, x => x.r, x => `${rank(x.r)} ${x.r}`),
+      time: top(x => x.t, x => x.t, x => played(x.t)),
+      mine: me ? [`You: ${rank(me.r)} ${me.r}, ${me.w}W ${me.l}L, best ${me.best ?? '-'}s, played ${played(me.t || 0)}`,
+        ...(me.history || []).slice(0, 5).map(h => `${h.won ? 'Won' : 'Lost'} vs ${h.vs} (${h.time}s)`)].join('\n') : ''
+    });
   });
-  s.on('disconnect', () => { leave(p); players.delete(p); });
+  s.on('disconnect', () => { leave(p); players.delete(p); io.emit('count', players.size); });
 });
+
+// time played: seconds spent in Global or a race, counted once per profile even with two tabs open
+let ticks = 0;
+setInterval(() => {
+  for (const prof of new Set([...players].filter(p => p.room && p.prof).map(p => p.prof))) prof.t = (prof.t || 0) + 1;
+  if (++ticks % 30 === 0) save();
+}, 1000);
 
 // matchmaking: closest ratings first; the allowed gap widens the longer you wait
 setInterval(() => {
@@ -116,17 +134,18 @@ setInterval(() => {
       if (race && !race.go) { p.q.length = 0; continue; }
       while (p.room && p.credit >= 1 && p.q.length) {
         const m = p.q.shift(); p.credit--; p.n = m.n;
-        p.orb.step(toInput(m), quiet);
+        p.orb.step(toInput(m), p.fx);
         if (race && p.orb.body.position.x > FINISH) finish(race, p, true);
       }
     }
     if (++tick % 3) continue;
     for (const p of players) {
       if (!p.room) continue;
+      if (p.ev.length) { p.s.to(p.room).emit('fx', p.s.id, p.ev); p.ev = []; } // to() skips the sender
       const { position: q, velocity: v } = p.orb.body;
       p.s.volatile.emit('snap', {
         me: { n: p.n, x: q.x, y: q.y, vx: v.x, vy: v.y },
-        others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y])
+        others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y, round(o.orb.body.velocity.x), round(o.orb.body.velocity.y), round(o.orb.angle)])
       });
     }
   }

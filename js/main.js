@@ -8,12 +8,12 @@
   };
   let paused = true, orb, fx;
   const setPaused = v => {
-    paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = true; $('home').hidden = false; } input.keys.clear();
+    paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = $('board').hidden = true; $('home').hidden = false; } input.keys.clear(); held.clear(); $('close').hidden = !v || OB.net.mode === 'practice';
     if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); }
   };
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
-    // Esc opens the menu, and only closes it again during a Global or Spark session
+    // Esc opens the menu, and only closes it again during a Global or Race session
     if (e.code === 'Escape') { if (!paused || OB.net.mode !== 'practice') setPaused(!paused); return; }
     if (paused) return;
     if (e.code === 'Space' || e.code.startsWith('Shift')) e.preventDefault();
@@ -21,27 +21,64 @@
   });
   addEventListener('keyup', e => input.release(e.code));
   addEventListener('blur', () => input.keys.clear());
-  addEventListener('pointermove', e => Object.assign(input.mouse, { x: e.clientX, y: e.clientY }));
-  addEventListener('pointerdown', e => { if (!paused && e.target.tagName === 'CANVAS') { Object.assign(input.mouse, { x: e.clientX, y: e.clientY }); input.press('Mouse'); } });
-  addEventListener('pointerup', () => input.release('Mouse'));
+  // one finger aims and grapples while others hold buttons, so each pointer is tracked by id
+  let aimId;
+  const point = e => Object.assign(input.mouse, { x: e.clientX, y: e.clientY });
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.pointerId === aimId) point(e); });
+  addEventListener('pointerdown', e => { if (!paused && e.target.tagName === 'CANVAS') { aimId = e.pointerId; point(e); input.press('Mouse'); } });
+  const held = new Map(); // pointer id -> key held by a touch button
+  const hold = (id, k) => {
+    const old = held.get(id); if (old === k) return;
+    held.delete(id);
+    if (old && ![...held.values()].includes(old)) input.release(old);
+    if (k) { held.set(id, k); input.press(k); }
+  };
+  $('pad').addEventListener('pointerdown', e => { const k = e.target.dataset.k; if (k && !paused) { e.preventDefault(); hold(e.pointerId, k); } });
+  // sliding a thumb from one button to another switches keys
+  addEventListener('pointermove', e => { if (held.has(e.pointerId)) hold(e.pointerId, document.elementFromPoint(e.clientX, e.clientY)?.dataset?.k || held.get(e.pointerId)); });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
+    hold(e.pointerId, null);
+    if (e.pointerId === aimId) { aimId = undefined; input.release('Mouse'); }
+  });
+  $('tMenu').onclick = () => setPaused(true);
+  $('close').onclick = () => setPaused(false);
+  addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+  const touch = () => { document.body.classList.add('touch'); $('say').placeholder = 'Tap to chat'; };
+  if (matchMedia('(pointer: coarse)').matches) touch();
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touch(); });
 
   class Lab extends Phaser.Scene {
     create() {
-      const L = OB.level, bg = this.add.graphics();
+      this.bg = this.add.graphics(); this.solids = [];
+      fx = this.fx = new OB.FX(this);
+      this.setTrack(OB.level);
+      OB.setTrack = racing => this.setTrack(racing ? OB.race : OB.level);
+      this.rope = this.add.graphics().setDepth(6); for (const [id, img] of art) {
+        const s = OB.skinOf(id);
+        if (s.frames) this.textures.addSpriteSheet(id, img, { frameWidth: 128, frameHeight: 128, endFrame: s.frames - 1 });
+        else this.textures.addImage(id, img);
+      }
+      this.face = this.add.image(0, 0, OB.skin.id).setDisplaySize(OB.R * 2, OB.R * 2);
+      this.ball = this.add.container(0, 0, [this.face]).setDepth(7); this.acc = 0;
+    }
+    // swap the map: Global uses the hub, Race uses the long track
+    setTrack(L) {
+      if (L === this.track) return;
+      this.track = L;
+      const M = Phaser.Physics.Matter.Matter, bg = this.bg.clear();
+      if (orb) for (const b of [orb.body, ...this.solids.map(s => s.body)]) M.Composite.remove(this.matter.world.localWorld, b);
       bg.lineStyle(1, 0x6f7fd0, .08);
       for (let x = 0; x <= L.w; x += 100) bg.lineBetween(x, 0, x, L.h);
       for (let y = 0; y <= L.h; y += 100) bg.lineBetween(0, y, L.w, y);
-      for (let i = 0; i < 260; i++) bg.fillStyle(0x9fb4ff, Math.random() * .35).fillCircle(Math.random() * L.w, Math.random() * L.h, Math.random() * 2);
-      const solids = L.solids.map(([x, y, w, h, deg = 0, slick]) => {
+      for (let i = 0; i < L.w / 14; i++) { const r = Math.random() * 3; bg.fillStyle(0x9fb4ff, Math.random() * .35).fillRect(Math.random() * L.w, Math.random() * L.h, r, r); }
+      this.solids = L.solids.map(([x, y, w, h, deg = 0, slick]) => {
         const body = this.matter.add.rectangle(x, y, w, h, { isStatic: true, angle: deg * Math.PI / 180, friction: 0 });
         const pts = body.vertices.map(v => ({ x: v.x, y: v.y })), c = slick ? 0xff6b8a : 0x6fe7ff;
         bg.fillStyle(0x1b2342).fillPoints(pts, true).lineStyle(7, c, .08).strokePoints(pts, true).lineStyle(1.5, c, .7).strokePoints(pts, true);
         return { body, slick };
       });
-      fx = this.fx = new OB.FX(this); orb = this.orb = new OB.Orb(this, solids); window.__orb = orb;
-      this.rope = this.add.graphics().setDepth(6); for (const [id, img] of art) this.textures.addImage(id, img);
-      this.face = this.add.image(0, 0, OB.skin.id).setDisplaySize(OB.R * 2, OB.R * 2);
-      this.ball = this.add.container(0, 0, [this.face]).setDepth(7); this.acc = 0;
+      orb = this.orb = new OB.Orb(this, this.solids, L); window.__orb = orb;
+      fx.trail.length = 0;
       this.cameras.main.setBounds(0, 0, L.w, L.h).centerOn(L.spawn.x, L.spawn.y);
       this.focus = { ...L.spawn };
     }
@@ -56,7 +93,7 @@
       }
       const sp = Math.hypot(v.x, v.y), ease = 1 - Math.pow(.87, dt / 16.7);
       this.focus.x += (p.x + v.x * 9 - this.focus.x) * ease; this.focus.y += (p.y + v.y * 6 - this.focus.y) * ease;
-      const base = Math.max(.6, Math.min(1.15, this.scale.height / 800));
+      const base = Math.max(.55, Math.min(1.15, this.scale.height / 800, this.scale.width / 700));
       cam.zoom += (base * (1 - Math.min(sp, 25) * .009 + fx.punch * .07) - cam.zoom) * .08;
       cam.centerOn(this.focus.x, this.focus.y);
       fx.draw(orb, dt); OB.net.draw(this);
@@ -65,11 +102,8 @@
       if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(p.x, p.y, p.x + (h.x - p.x) * t, p.y + (h.y - p.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(p.x, p.y, p.x + (h.x - p.x) * t, p.y + (h.y - p.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }
       else { const q = orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
 
-      // squash along the impact normal, stretch along velocity
-      const sq = fx.squash.n, st = Math.max(0, sp - 9) * .012, a = sq > .04 ? fx.squash.a : Math.atan2(v.y, v.x);
-      const sx = sq > .04 ? 1 - sq : 1 + st;
-      this.face.setTexture(OB.skin.id).setDisplaySize(OB.R * 2, OB.R * 2).setRotation(-a); // the reflection stays upright
-      this.ball.setPosition(p.x, p.y).setRotation(a).setScale(sx, 1 / sx);
+      OB.dress(this.face, OB.skin.id, this.time.now);
+      OB.deform(this.ball, this.face, p.x, p.y, v.x, v.y, fx.squash, orb.angle);
       $('spd').textContent = Math.round(sp * 6); $('en').style.width = orb.energy + '%'; $('dr').style.width = orb.drift + '%';
     }
   }

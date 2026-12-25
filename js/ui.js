@@ -11,7 +11,7 @@
   };
   // Browsers only allow sound after a click or key press.
   const unlock = () => { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); if (fx()) fx().audio ||= ctx; };
-  addEventListener('pointerdown', unlock, true); addEventListener('keydown', unlock, true);
+  addEventListener('pointerdown', unlock, true); addEventListener('keydown', unlock, true); addEventListener('touchend', unlock, true);
   for (const b of document.querySelectorAll('.skew')) {
     const action = b.onclick;
     b.onpointerenter = () => tone(700, 1050, .09, .04);

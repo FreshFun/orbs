@@ -18,21 +18,26 @@ OB.FX = class {
       this.parts.push({ x, y, vx: Math.cos(a) * s + nx * s, vy: Math.sin(a) * s + ny * s, life: 1, color });
     }
   }
-  impact(x, y, nx, ny, speed) {
+  // `other` is a remote player's state: their ball squashes, with no sound or screen shake for you
+  impact(x, y, nx, ny, speed, other) {
     const k = Math.min(1, (speed - 3) / 19);
-    this.squash = { a: Math.atan2(ny, nx), n: .12 + k * .38 };
+    (other || this).squash = { a: Math.atan2(ny, nx), n: .12 + k * .38 };
     this.burst(x, y, 4 + k * 30 | 0, 0xbfe9ff, 1.5 + k * 6, nx, ny);
-    this.sound(260 - k * 80, .07 + k * .09, 'sine', .03 + k * .04);
+    if (!other) this.sound(260 - k * 80, .07 + k * .09, 'sine', .03 + k * .04);
     if (speed < OB.IMPACT) return;
     if (k < .5) return; // no freeze frames; only big hits get a ring and a light shake
     this.rings.push({ x, y, k: k * .6, life: 1 });
-    if (this.shakeOn) this.scene.cameras.main.shake(90, .001 + k * .003);
+    if (this.shakeOn && !other) this.scene.cameras.main.shake(90, .001 + k * .003);
   }
-  boost(p, x, y) { this.burst(p.x, p.y, 24, 0xffb36b, 4, -x * 1.5, -y * 1.5); this.punch = .5; this.sound(420, .25, 'sawtooth'); }
+  boost(p, x, y, other) { this.burst(p.x, p.y, 24, 0xffb36b, 4, -x * 1.5, -y * 1.5); if (other) return; this.punch = .5; this.sound(420, .25, 'sawtooth'); }
+  trailFor(trail, p, sp, color) {
+    const g = this.g;
+    trail.push({ x: p.x, y: p.y }); if (trail.length > 22) trail.shift();
+    trail.forEach((q, i) => { if (i && sp > 4) { const o = trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, sp > 16 ? 0xffb36b : color, i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
+  }
   draw(orb, dt) {
     const g = this.g.clear(), p = orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
-    this.trail.push({ x: p.x, y: p.y }); if (this.trail.length > 22) this.trail.shift();
-    this.trail.forEach((q, i) => { if (i && sp > 4) { const o = this.trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, sp > 16 ? 0xffb36b : OB.skin.color, i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
+    this.k = k; this.trailFor(this.trail, p, sp, OB.skin.color);
     this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
     for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }
     this.rings = this.rings.filter(r => (r.life -= .055 * k) > 0);
@@ -50,4 +55,15 @@ OB.FX = class {
     }
     this.squash.n *= Math.pow(.82, k); this.punch *= Math.pow(.9, k);
   }
+};
+// squash along the impact normal, stretch along velocity; `roll` is how far the ball has turned
+OB.deform = (ball, face, x, y, vx, vy, squash, roll) => {
+  const hit = squash.n > .04, a = hit ? squash.a : Math.atan2(vy, vx), sx = hit ? 1 - squash.n : 1 + Math.max(0, Math.hypot(vx, vy) - 9) * .012;
+  face.setRotation(roll - a); ball.setPosition(x, y).setRotation(a).setScale(sx, 1 / sx);
+};
+OB.skinOf = id => OB.SKINS.find(s => s.id === id) || OB.SKINS[0];
+// put a skin on a ball image, showing the right frame if it is animated
+OB.dress = (face, id, now) => {
+  const s = OB.skinOf(id);
+  face.setTexture(s.id, s.frames ? Math.floor(now / s.ms) % s.frames : undefined).setDisplaySize(OB.R * 2, OB.R * 2);
 };

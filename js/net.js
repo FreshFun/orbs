@@ -5,6 +5,7 @@
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   let skin = OB.SKINS.find(s => s.id === get('skin')) || OB.SKINS[0], seq = 0, others = [], layer, stage, searching = false;
   let owner = false, selfTag, pinged = 0;
+  const pic = (src, className, alt) => Object.assign(new Image(), { src, className, alt });
   const hist = new Map(), seen = new Map(), bubbles = new Map(), socket = window.io ? io() : null;
   const token = get('token') || crypto.getRandomValues(new Uint32Array(4)).join('-');
   put('token', token); $('name').value = get('name') || '';
@@ -48,7 +49,7 @@
       if (this.mode === 'spark') layer.lineStyle(4, 0xffb36b, .8).lineBetween(OB.race.finish, 30, OB.race.finish, 1200);
       const live = new Set();
       for (const [id, x, y, s, name, hx, hy, vx, vy, angle, boss] of others) {
-        const tag = boss ? '♛ OWNER ' + name : name;
+        
         live.add(id);
         let o = seen.get(id);
         if (!o) {
@@ -57,7 +58,13 @@
         }
         o.x += (x - o.x) * .35; o.y += (y - o.y) * .35; // interpolate between snapshots
         o.label.setPosition(o.x, o.y - 36);
-        if (o.label.text !== tag) o.label.setText(tag).setColor(boss ? '#ffd35a' : '#e8edff');
+        if (o.label.text !== name) o.label.setText(name);
+        if (boss) { // diamond OWNER badge, then the name, centred together above the ball
+          o.badge ||= scene.add.image(0, 0, 'ownerTag').setDisplaySize(80, 20).setDepth(8);
+          const w = 84 + o.label.width;
+          o.badge.setPosition(o.x - w / 2 + 40, o.y - 36); o.label.x = o.x + w / 2 - o.label.width / 2;
+        }
+        o.badge?.setVisible(!!boss);
         OB.dress(o.face, s, scene.time.now);
         o.roll = (o.roll ?? angle) + (angle - (o.roll ?? angle)) * .35;
         OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll);
@@ -65,11 +72,11 @@
         o.squash.n *= Math.pow(.82, scene.fx.k);
         if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }
-      for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); o.ball.destroy(); seen.delete(id); }
+      for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); o.ball.destroy(); o.badge?.destroy(); seen.delete(id); }
       if (owner && net.mode !== 'practice') {
         const q = scene.orb.body.position;
-        selfTag ||= scene.add.text(0, 0, '♛ OWNER', { fontSize: '12px', color: '#ffd35a' }).setOrigin(.5).setDepth(8);
-        selfTag.setPosition(q.x, q.y - 36);
+        selfTag ||= scene.add.image(0, 0, 'ownerTag').setDisplaySize(80, 20).setDepth(8);
+        selfTag.setPosition(q.x, q.y - 38);
       }
       // speech bubbles follow whoever said them
       for (const [id, b] of bubbles) {
@@ -80,7 +87,7 @@
         if (b.typing) b.text.setText('• • •'.slice(0, 1 + 2 * (Math.floor(Date.now() / 300) % 3)).padEnd(5));
         const t = Math.min(1, (Date.now() - b.born) / 220) - 1; // pop in with a little overshoot
         b.text.setScale(1 + 2.7 * t * t * t + 1.7 * t * t);
-        if (o) b.text.setPosition(o.x, o.y - (mine && !owner ? 32 : 48));
+        if (o) b.text.setPosition(o.x, o.y - (mine && !owner ? 32 : 50));
       }
     }
   };
@@ -100,9 +107,10 @@
     if (searching) { socket.emit('leave'); return search(false); }
     hello(() => { setMode('practice'); search(true); socket.emit('queue'); });
   };
-  const fill = (id, rows) => $(id).replaceChildren(...(rows.length ? rows : [['Nobody yet', '']]).map(([name, value]) => {
+  const fill = (id, rows) => $(id).replaceChildren(...(rows.length ? rows : [['Nobody yet', '']]).map(([name, value, boss]) => {
     const li = document.createElement('li'), v = document.createElement('span');
-    v.textContent = value; li.append(name, v); return li;
+    v.textContent = value; if (boss) li.append(pic('img/diamond.png', 'gem', 'Owner'));
+    li.append(name, v); return li;
   }));
   $('ranks').onclick = () => { hello(); view('board'); $('mine').textContent = 'Loading…'; socket.emit('board'); };
   socket.on('board', d => { fill('topRank', d.ranked); fill('topTime', d.time); $('mine').textContent = d.mine; });
@@ -149,7 +157,7 @@
   };
   const line = (text, boss) => {
     const d = document.createElement('div'); d.className = 'pop';
-    if (boss) { const badge = document.createElement('span'); badge.className = 'owner'; badge.textContent = '♛ OWNER '; d.append(badge); }
+    if (boss) { d.append(pic('img/owner.png', 'owner', 'Owner')); }
     d.append(text); $('log').append(d); while ($('log').children.length > 8) $('log').firstChild.remove();
   };
   socket.on('you', v => { owner = v; });

@@ -109,7 +109,7 @@
   }
   let art = [];
   const load = s => new Promise(done => { const i = new Image(); i.onload = () => done([s.id, i]); i.onerror = () => done(null); i.src = s.img; });
-  Promise.all(OB.SKINS.map(load)).then(list => {
+  Promise.all([...OB.SKINS, { id: 'ownerTag', img: 'img/owner.png' }].map(load)).then(list => {
     art = list.filter(Boolean);
     new Phaser.Game({ type: Phaser.AUTO, parent: 'game', backgroundColor: '#0c1020', scene: Lab, render: { mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
       scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },

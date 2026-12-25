@@ -22,7 +22,7 @@ global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || OB.race.finish;
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/net.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/net.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
@@ -147,7 +147,7 @@ io.on('connection', s => {
   });
   s.on('board', () => {
     const me = p.prof, all = Object.values(db);
-    const top = (has, value, show) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [(isOwner(x) ? '♛ ' : '') + x.name, show(x)]);
+    const top = (has, value, show) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x), isOwner(x)]);
     s.emit('board', {
       ranked: top(x => x.w + x.l, x => x.r, x => `${rank(x.r)} ${x.r}`),
       time: top(x => x.t, x => x.t, x => played(x.t)),

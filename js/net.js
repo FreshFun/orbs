@@ -4,6 +4,7 @@
   const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   let skin = OB.SKINS.find(s => s.id === get('skin')) || OB.SKINS[0], seq = 0, others = [], layer, stage, searching = false;
+  let owner = false, selfTag, pinged = 0;
   const hist = new Map(), seen = new Map(), bubbles = new Map(), socket = window.io ? io() : null;
   const token = get('token') || crypto.getRandomValues(new Uint32Array(4)).join('-');
   put('token', token); $('name').value = get('name') || '';
@@ -19,9 +20,19 @@
     }));
   };
   wear();
-  const hello = () => { put('name', $('name').value); socket?.emit('hello', { name: $('name').value, token, skin: skin.id }); };
+  let nameError = '';
+  // the server checks the username first; `then` only runs if it's free
+  const hello = then => {
+    put('name', $('name').value);
+    socket?.emit('hello', { name: $('name').value, token, skin: skin.id }, res => {
+      if (res.error) return void ($('status').textContent = nameError = res.error);
+      $('name').value = res.name; put('name', res.name);
+      if ($('status').textContent === nameError) $('status').textContent = '';
+      then?.();
+    });
+  };
   const msg = (t, ms) => { $('msg').textContent = t; if (ms) setTimeout(() => { if ($('msg').textContent === t) $('msg').textContent = ''; }, ms); };
-  const setMode = m => { net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark'); window.__orb.reset(); };
+  const setMode = m => { net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark'); window.__orb.reset(); };
 
   const net = OB.net = {
     mode: 'practice', frozen: false,
@@ -36,7 +47,8 @@
       layer ||= scene.add.graphics().setDepth(6); layer.clear();
       if (this.mode === 'spark') layer.lineStyle(4, 0xffb36b, .8).lineBetween(OB.race.finish, 30, OB.race.finish, 1200);
       const live = new Set();
-      for (const [id, x, y, s, name, hx, hy, vx, vy, angle] of others) {
+      for (const [id, x, y, s, name, hx, hy, vx, vy, angle, boss] of others) {
+        const tag = boss ? '♛ OWNER ' + name : name;
         live.add(id);
         let o = seen.get(id);
         if (!o) {
@@ -45,6 +57,7 @@
         }
         o.x += (x - o.x) * .35; o.y += (y - o.y) * .35; // interpolate between snapshots
         o.label.setPosition(o.x, o.y - 36);
+        if (o.label.text !== tag) o.label.setText(tag).setColor(boss ? '#ffd35a' : '#e8edff');
         OB.dress(o.face, s, scene.time.now);
         o.roll = (o.roll ?? angle) + (angle - (o.roll ?? angle)) * .35;
         OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll);
@@ -53,13 +66,21 @@
         if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }
       for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); o.ball.destroy(); seen.delete(id); }
+      if (owner && net.mode !== 'practice') {
+        const q = scene.orb.body.position;
+        selfTag ||= scene.add.text(0, 0, '♛ OWNER', { fontSize: '12px', color: '#ffd35a' }).setOrigin(.5).setDepth(8);
+        selfTag.setPosition(q.x, q.y - 36);
+      }
       // speech bubbles follow whoever said them
       for (const [id, b] of bubbles) {
         if (Date.now() > b.until) { b.text?.destroy(); bubbles.delete(id); continue; }
         b.text ||= scene.add.text(0, 0, b.said, { fontSize: '14px', color: '#e8f3ff', backgroundColor: '#0b2a54', align: 'center', padding: { x: 8, y: 5 }, wordWrap: { width: 200, useAdvancedWrap: true } }).setOrigin(.5, 1).setDepth(9).setResolution(2);
         const mine = id === socket.id, o = mine ? scene.orb.body.position : seen.get(id);
         b.text.setVisible(!!o);
-        if (o) b.text.setPosition(o.x, o.y - (mine ? 32 : 48));
+        if (b.typing) b.text.setText('• • •'.slice(0, 1 + 2 * (Math.floor(Date.now() / 300) % 3)).padEnd(5));
+        const t = Math.min(1, (Date.now() - b.born) / 220) - 1; // pop in with a little overshoot
+        b.text.setScale(1 + 2.7 * t * t * t + 1.7 * t * t);
+        if (o) b.text.setPosition(o.x, o.y - (mine && !owner ? 32 : 48));
       }
     }
   };
@@ -71,11 +92,13 @@
 
   // the Race button doubles as "Cancel" while matchmaking
   const search = v => { searching = v; $('spark').querySelector('span').textContent = v ? 'Cancel' : 'Race'; $('status').textContent = v ? 'Searching for an opponent…' : ''; };
-  $('global').onclick = () => { if (!window.__orb) return; search(false); hello(); socket.emit('global'); setMode('global'); OB.resume(); };
+  $('name').onchange = () => hello();
+  socket.on('named', n => { $('name').value = n; put('name', n); });
+  $('global').onclick = () => { if (!window.__orb) return; hello(() => { search(false); socket.emit('global'); setMode('global'); OB.resume(); }); };
   $('spark').onclick = () => {
     if (!window.__orb) return;
     if (searching) { socket.emit('leave'); return search(false); }
-    hello(); setMode('practice'); search(true); socket.emit('queue');
+    hello(() => { setMode('practice'); search(true); socket.emit('queue'); });
   };
   const fill = (id, rows) => $(id).replaceChildren(...(rows.length ? rows : [['Nobody yet', '']]).map(([name, value]) => {
     const li = document.createElement('li'), v = document.createElement('span');
@@ -116,11 +139,35 @@
     if (k === 1) M.Body.setVelocity(orb.body, { x: me.vx, y: me.vy });
     for (const q of hist.values()) { q.x += ex * k; q.y += ey * k; }
   });
-  socket.on('chat', ({ id, name, text }) => {
+  const drop = id => { bubbles.get(id)?.text?.destroy(); bubbles.delete(id); };
+  const bubble = (id, data) => { drop(id); bubbles.set(id, { born: Date.now(), ...data }); };
+  // "• • •" while someone is typing
+  const dots = (id, on) => {
+    if (!on) { if (bubbles.get(id)?.typing) drop(id); return; }
+    if (!bubbles.get(id)?.typing) bubble(id, { typing: true, said: '•' });
+    bubbles.get(id).until = Date.now() + 3000;
+  };
+  const line = (text, boss) => {
+    const d = document.createElement('div'); d.className = 'pop';
+    if (boss) { const badge = document.createElement('span'); badge.className = 'owner'; badge.textContent = '♛ OWNER '; d.append(badge); }
+    d.append(text); $('log').append(d); while ($('log').children.length > 8) $('log').firstChild.remove();
+  };
+  socket.on('you', v => { owner = v; });
+  socket.on('notice', line);
+  socket.on('typing', ({ id, on }) => { if (net.mode === 'global') dots(id, on); });
+  socket.on('chat', ({ id, name, text, owner: boss }) => {
     if (net.mode !== 'global') return;
-    bubbles.get(id)?.text?.destroy();
-    bubbles.set(id, { said: text, until: Date.now() + 4000 + text.length * 40 });
-    const d = document.createElement('div'); d.textContent = `${name}: ${text}`; $('log').append(d); while ($('log').children.length > 8) $('log').firstChild.remove(); });
+    bubble(id, { said: text, until: Date.now() + 4000 + text.length * 40 });
+    line(`${name}: ${text}`, boss);
+  });
+  const typing = on => {
+    if (net.mode !== 'global') return;
+    dots(socket.id, on);
+    if (!on) { pinged = 0; socket.emit('typing', false); }
+    else if (Date.now() - pinged > 1000) { pinged = Date.now(); socket.emit('typing', true); }
+  };
+  $('say').oninput = e => typing(!!e.target.value && !e.target.value.startsWith('/'));
+  $('say').onblur = () => typing(false);
   $('say').onkeydown = e => { if (e.key === 'Enter') { socket.emit('chat', e.target.value); e.target.value = ''; e.target.blur(); } };
   addEventListener('keydown', e => { if (e.code === 'Enter' && net.mode === 'global' && e.target.tagName !== 'INPUT') { e.preventDefault(); OB.input.keys.clear(); $('say').focus(); } });
 })();

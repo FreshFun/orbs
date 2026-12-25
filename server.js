@@ -1,6 +1,23 @@
 // Authoritative server: runs the same orb physics as the client from client inputs.
 const http = require('http'), fs = require('fs'), crypto = require('crypto');
 const { Server } = require('socket.io'), Matter = require('matter-js');
+const { RegExpMatcher, TextCensor, englishDataset, englishRecommendedTransformers, asteriskCensorStrategy } = require('obscenity');
+const matcher = new RegExpMatcher({ ...englishDataset.build(), ...englishRecommendedTransformers });
+const censor = new TextCensor().setStrategy(asteriskCensorStrategy());
+// bad words become ****, including ones spelled out l i k e this
+const clean = t => {
+  const joined = t.replace(/\b\w(?:[ ._-]+\w\b){2,}/g, m => matcher.hasMatch(m.replace(/[ ._-]+/g, '')) ? '****' : m);
+  return censor.applyTo(joined, matcher.getAllMatches(joined));
+};
+const sha = t => crypto.createHash('sha256').update(t).digest('hex');
+// the owner password lives only in the server's environment, never in the code
+const OWNER = process.env.OWNER_KEY ? sha(process.env.OWNER_KEY.trim()) : null;
+// the owner badge belongs to whoever holds this name
+const OWNER_NAME = 'FreshFun';
+const isOwner = prof => !!prof?.holder && prof.name === OWNER_NAME;
+// usernames are unique: capitals, spaces, dashes and look-alike digits don't make a new name
+const fold = n => String(n || '').toLowerCase().replace(/[013457]/g, d => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' })[d]).replace(/[^a-z0-9]/g, '');
+const spare = () => `Orb${crypto.randomInt(10000, 100000)}`;
 global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb'].forEach(f => require(`./js/${f}.js`));
 
@@ -21,6 +38,22 @@ const RANKS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master', 'Gra
 const rank = r => RANKS[Math.max(0, Math.min(7, Math.floor((r - 1000) / 150)))];
 
 const played = t => t >= 3600 ? `${t / 3600 | 0}h ${t % 3600 / 60 | 0}m` : `${t / 60 | 0}m`;
+function claim(id, raw) {
+  const prof = db[id] || { r: 1000, w: 0, l: 0 };
+  let name = String(raw || '').replace(/[^\w -]/g, '').trim().slice(0, 16);
+  if (!fold(name)) name = prof.name || spare();
+  if (/owner/i.test(name) || matcher.hasMatch(name)) return { error: 'Pick a different username' };
+  const k = fold(name), mine = fold(OWNER_NAME), others = Object.keys(db).filter(o => o !== id).map(o => db[o]);
+  const taken = { error: `"${name}" is taken. Pick another username.` };
+  if (k.includes(mine) && !prof.holder) {
+    // first pick wins; with OWNER_KEY set, only the /owner command can hand it out
+    if (k !== mine || OWNER || others.some(x => x.holder)) return taken;
+    prof.holder = true;
+  } else if (name !== prof.name && others.some(x => fold(x.name) === k)) return taken;
+  prof.name = k === mine ? OWNER_NAME : name;
+  db[id] = prof; save();
+  return { prof };
+}
 const players = new Set(), queue = new Map(), races = new Map();
 // note each orb's visual effects so the other players in the room can replay them
 const round = n => Math.round(n * 100) / 100;
@@ -76,16 +109,19 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: OB.SKINS[0].id, n: 0, chat: 0, ev: [] };
+  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: OB.SKINS[0].id, n: 0, chat: 0, typed: 0, ev: [] };
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
-  s.on('hello', d => {
+  s.on('hello', (d, reply) => {
     if (typeof d?.token !== 'string' || d.token.length < 16) return;
-    const id = crypto.createHash('sha256').update(d.token).digest('hex');
-    p.prof = db[id] ||= { r: 1000, w: 0, l: 0 };
-    p.prof.name = String(d.name || 'Orb').replace(/[^\w -]/g, '').slice(0, 16) || 'Orb';
-    p.skin = (OB.SKINS.find(k => k.id === d.skin) || OB.SKINS[0]).id;
+    const { prof, error } = claim(sha(d.token), d.name);
+    if (prof) {
+      p.prof = prof;
+      p.skin = (OB.SKINS.find(k => k.id === d.skin) || OB.SKINS[0]).id;
+      s.emit('you', isOwner(prof));
+    }
+    if (typeof reply === 'function') reply({ name: prof?.name, error });
   });
   s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); } });
   s.on('queue', () => { if (p.prof && !races.has(p.room)) { leave(p); queue.set(p, Date.now()); } });
@@ -93,11 +129,25 @@ io.on('connection', s => {
   s.on('in', m => { if (p.room && m && list(m.k) && list(m.p) && list(m.r) && list(m.a) && p.q.length < 30) p.q.push(m); });
   s.on('chat', t => {
     if (p.room !== 'global' || typeof t !== 'string' || !t.trim() || Date.now() - p.chat < 600) return;
-    p.chat = Date.now(); io.to('global').emit('chat', { id: s.id, name: p.prof.name, text: t.trim().slice(0, 120) });
+    p.chat = Date.now();
+    const text = t.trim();
+    if (text.startsWith('/')) { // commands are never shown to anyone, so a mistyped password doesn't leak
+      const key = text.match(/^\/owner\s+(.+)$/i)?.[1];
+      if (!key || !OWNER || sha(key) !== OWNER) return s.emit('notice', 'Unknown command or wrong password');
+      // takes the name back if someone else got it first, or you switched browsers
+      for (const x of Object.values(db)) if (x !== p.prof) { if (fold(x.name).includes(fold(OWNER_NAME))) x.name = spare(); delete x.holder; }
+      p.prof.holder = true; p.prof.name = OWNER_NAME; save();
+      s.emit('you', true); s.emit('named', OWNER_NAME); return s.emit('notice', `You are ${OWNER_NAME} now`);
+    }
+    io.to('global').emit('chat', { id: s.id, name: p.prof.name, owner: isOwner(p.prof), text: clean(text.slice(0, 120)) });
+  });
+  s.on('typing', on => {
+    if (p.room !== 'global' || (on && Date.now() - p.typed < 500)) return;
+    p.typed = on ? Date.now() : 0; s.to('global').emit('typing', { id: s.id, on: !!on });
   });
   s.on('board', () => {
     const me = p.prof, all = Object.values(db);
-    const top = (has, value, show) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x)]);
+    const top = (has, value, show) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [(isOwner(x) ? '♛ ' : '') + x.name, show(x)]);
     s.emit('board', {
       ranked: top(x => x.w + x.l, x => x.r, x => `${rank(x.r)} ${x.r}`),
       time: top(x => x.t, x => x.t, x => played(x.t)),
@@ -145,7 +195,7 @@ setInterval(() => {
       const { position: q, velocity: v } = p.orb.body;
       p.s.volatile.emit('snap', {
         me: { n: p.n, x: q.x, y: q.y, vx: v.x, vy: v.y },
-        others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y, round(o.orb.body.velocity.x), round(o.orb.body.velocity.y), round(o.orb.angle)])
+        others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y, round(o.orb.body.velocity.x), round(o.orb.body.velocity.y), round(o.orb.angle), isOwner(o.prof)])
       });
     }
   }

@@ -79,3 +79,5 @@ body.touch #log{max-height:66px;overflow:auto}body.touch input{font-size:16px}
 @media (max-width:520px),(max-height:500px){#menu main{padding:64px 16px 84px}}
 .emblem{display:block;width:96px;height:96px;margin:0 auto 24px;filter:drop-shadow(0 0 14px rgba(47,200,255,.7))}
 @media (max-height:500px){.emblem{display:none}}
+.owner{color:#ffd35a;font-weight:700}
+#log .pop{animation:pop .25s ease-out}@keyframes pop{from{opacity:0;transform:translateX(-14px)}}

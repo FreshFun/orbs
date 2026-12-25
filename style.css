@@ -87,11 +87,11 @@ body.touch #log{max-height:66px;overflow:auto}body.touch input{font-size:16px}
 .map{flex:none;box-sizing:border-box;width:180px;padding:9px;border:1px solid #2b5288;background:#0b1d3a;font:500 12px Orbitron,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#e8f3ff}
 .map canvas{display:block;width:160px;height:70px;margin-bottom:8px}
 .map.won{border-color:#7cc8ff;box-shadow:0 0 26px rgba(59,155,255,.7)}
-#menu .orb:disabled{cursor:not-allowed;border-color:#1d3358;color:#8fa3c6}
-.orb:disabled img{filter:grayscale(.45) brightness(.55)}
+#menu .orb.locked{border-color:#1d3358;color:#8fa3c6}#menu .orb:disabled{cursor:not-allowed}#menu .orb.locked:enabled{border-color:#5865f2}
+.orb.locked img{filter:grayscale(.45) brightness(.55)}
 #menu .orb{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}.orb .bar{align-self:stretch}
-.orb:disabled small{color:#b9c9e6;line-height:1.5}
-.orb .bar{margin:8px 0 0}.orb:disabled .count{margin-top:4px;color:#7f9cc4}
+.orb.locked small{color:#b9c9e6;line-height:1.5}
+.orb .bar{margin:8px 0 0}.orb.locked .count{margin-top:4px;color:#7f9cc4}
 .ranks{flex-basis:100%;margin-top:8px;color:#9fb7da}.ranks h3{margin:8px 0 0}.ranks p{margin:6px 0 12px}
 #tiers{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:0;padding:0;list-style:none}
 #tiers li{box-sizing:border-box;width:104px;padding:12px 4px 10px;border:1px solid #1d3358;border-radius:9px;background:#0b1d3a}

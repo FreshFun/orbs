@@ -7,5 +7,5 @@ server.js (authoritative physics, matchmaking, ratings, chat), js/net.js (predic
 js/orb.js (movement, shared by client and server), js/config.js (tuning).
 style.css (all styling), index.html (page layout).
 Add a skin: put a square transparent PNG in img/ and add a line to OB.SKINS in js/config.js, then restart. The same file sets how each skin is unlocked and where each rank starts.
-Progress (play time, wins, hooks, rating) is saved in data.json and belongs to the player's browser. Keep data.json when you update the site.
+Progress (play time, wins, hooks, chat words, rating) is saved in data.json and belongs to the player's browser. Keep data.json when you update the site.
 Owner role: it belongs to the username FreshFun, and the first browser to pick it keeps it. Optional lock: set the OWNER_KEY environment variable, then type /owner yourpassword in Global chat to get the name.

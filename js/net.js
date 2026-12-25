@@ -15,15 +15,16 @@
     OB.skin = skin;
     $('orbList').replaceChildren(...OB.SKINS.map(s => {
       const b = document.createElement('button'), img = new Image(), label = document.createElement('small'), open = OB.unlocked(s, me);
-      b.className = 'orb'; b.setAttribute('aria-pressed', s === skin); b.disabled = !open;
+      const link = !open && s.need?.link; // unlocked by opening a link, so it stays clickable
+      b.className = open ? 'orb' : 'orb locked'; b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
       img.src = s.icon || s.img; img.alt = ''; label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
       b.append(img, s.name, label);
-      if (!open && s.need) { // how far along they are
+      if (!open && s.need && !link) { // how far along they are
         const { stat, n, from = 0, per = 1, unit } = s.need, v = Math.max(from, me?.[stat] || 0), bar = document.createElement('div'), fill = document.createElement('i'), count = document.createElement('small');
         bar.className = 'bar'; fill.style.width = (v - from) / (n - from) * 100 + '%'; bar.append(fill);
         count.className = 'count'; count.textContent = `${Math.floor(v / per)} / ${n / per}${unit}`; b.append(bar, count);
       }
-      b.onclick = () => { skin = s; put('skin', s.id); wear(); hello(); };
+      b.onclick = () => { if (link) { window.open(link, '_blank', 'noopener'); return void socket?.emit(s.need.stat, token); } skin = s; put('skin', s.id); wear(); hello(); };
       return b;
     }));
   };

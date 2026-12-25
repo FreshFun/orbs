@@ -38,7 +38,7 @@ const save = () => { fs.writeFileSync(`${DB}.tmp`, JSON.stringify(db)); fs.renam
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { save(); process.exit(); });
 const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
-const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
+const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, words: prof?.words || 0, discord: prof?.discord || 0, r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
 const DEFAULT = OB.SKINS[0].id;
 const allowed = (id, me) => { const k = OB.SKINS.find(k => k.id === id); return k && OB.unlocked(k, me) ? k.id : DEFAULT; };
 const openSkins = me => OB.SKINS.filter(k => OB.unlocked(k, me)).map(k => k.id);
@@ -136,6 +136,16 @@ io.on('connection', s => {
   });
   // look up saved progress for the menu, without claiming a name
   s.on('who', token => { if (typeof token === 'string') s.emit('you', stats(p.prof || db[sha(token)])); });
+  // opened the Discord invite. The game can't see who is really in the server, so opening it is what counts
+  s.on('discord', token => {
+    if (typeof token !== 'string' || token.length < 16) return;
+    const prof = p.prof || (db[sha(token)] ||= { r: 1000, w: 0, l: 0 });
+    if (prof.discord) return;
+    const before = openSkins(stats(prof)); prof.discord = 1; save();
+    const me = stats(prof), open = openSkins(me), fresh = open.filter(id => !before.includes(id));
+    if (p.prof) p.open = open;
+    s.emit('you', me); if (fresh.length) s.emit('unlock', fresh);
+  });
   s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); } });
   s.on('queue', () => { if (p.prof && !races.has(p.room)) { leave(p); queue.set(p, Date.now()); } });
   s.on('leave', () => leave(p));
@@ -152,6 +162,7 @@ io.on('connection', s => {
       p.prof.holder = true; p.prof.name = OWNER_NAME; save();
       s.emit('you', stats(p.prof)); s.emit('named', OWNER_NAME); return s.emit('notice', `You are ${OWNER_NAME} now`);
     }
+    p.prof.words = (p.prof.words || 0) + (text.slice(0, 120).match(/\S*[\p{L}\p{N}]\S*/gu) || []).length; // every word said counts
     io.to('global').emit('chat', { id: s.id, name: p.prof.name, owner: isOwner(p.prof), text: clean(text.slice(0, 120)) });
   });
   s.on('typing', on => {

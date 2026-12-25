@@ -49,7 +49,7 @@
 
   class Lab extends Phaser.Scene {
     create() {
-      this.bg = this.add.graphics(); this.solids = [];
+      this.bg = this.add.graphics(); this.air = this.add.graphics().setDepth(2); this.solids = [];
       fx = this.fx = new OB.FX(this);
       this.setTrack(OB.level);
       OB.setTrack = i => this.setTrack(i == null ? OB.level : OB.tracks[i]);
@@ -71,12 +71,15 @@
       for (let x = 0; x <= L.w; x += 100) bg.lineBetween(x, 0, x, L.h);
       for (let y = 0; y <= L.h; y += 100) bg.lineBetween(0, y, L.w, y);
       for (let i = 0; i < L.w / 14; i++) { const r = Math.random() * 3; bg.fillStyle(0x9fb4ff, Math.random() * .35).fillRect(Math.random() * L.w, Math.random() * L.h, r, r); }
-      this.solids = L.solids.map(([x, y, w, h, deg = 0, slick]) => {
+      const paint = (pts, c) => bg.fillStyle(0x1b2342).fillPoints(pts, true).lineStyle(7, c, .08).strokePoints(pts, true).lineStyle(1.5, c, .7).strokePoints(pts, true);
+      this.solids = L.solids.map(([x, y, w, h, deg = 0, slick, hidden]) => {
         const body = this.matter.add.rectangle(x, y, w, h, { isStatic: true, angle: deg * Math.PI / 180, friction: 0 });
-        const pts = body.vertices.map(v => ({ x: v.x, y: v.y })), c = slick ? 0xff6b8a : L.color || 0x6fe7ff;
-        bg.fillStyle(0x1b2342).fillPoints(pts, true).lineStyle(7, c, .08).strokePoints(pts, true).lineStyle(1.5, c, .7).strokePoints(pts, true);
+        if (!hidden) paint(body.vertices.map(v => ({ x: v.x, y: v.y })), slick ? 0xff6b8a : L.tint?.(x) || L.color || 0x6fe7ff);
         return { body, slick };
       });
+      for (const [x, y, w, h] of L.fakes || []) paint([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: x + i * w / 2, y: y + j * h / 2 })), L.tint(x));
+      this.signs?.forEach(t => t.destroy());
+      this.signs = (L.signs || []).map(([x, y, text]) => this.add.text(x, y, text, { fontFamily: 'Orbitron, sans-serif', fontSize: '34px', color: '#6fb4ff' }).setOrigin(.5).setAlpha(.45).setDepth(1));
       orb = this.orb = new OB.Orb(this, this.solids, L); window.__orb = orb;
       fx.trail.length = 0;
       this.cameras.main.setBounds(0, 0, L.w, L.h).centerOn(L.spawn.x, L.spawn.y);
@@ -104,6 +107,18 @@
       cam.zoom += (base * (1 - Math.min(sp, 25) * .009 + fx.punch * .07) - cam.zoom) * .08;
       cam.centerOn(this.focus.x, this.focus.y);
       fx.draw(orb, dt); OB.net.draw(this);
+
+      // moving streaks in the updrafts, arrows on the speed pads
+      const air = this.air.clear(), now2 = this.time.now;
+      for (const [x, y, w, h, kind] of this.track.zones || []) {
+        if (kind === 'wind') {
+          air.fillStyle(0x7fd8ff, .05).fillRect(x - w / 2, y - h / 2, w, h).lineStyle(3, 0x9fe4ff, .35);
+          for (let i = 0; i < h / 90; i++) { const lx = x - w / 2 + 14 + i * 67 % (w - 28), ly = y + h / 2 - (i * 90 + now2 * .5) % (h - 60); air.lineBetween(lx, ly, lx, ly - 46); }
+        } else {
+          air.fillStyle(0xffb36b, .1).fillRect(x - w / 2, y - h / 2, w, h).lineStyle(4, 0xffb36b, .35 + .3 * Math.sin(now2 / 160));
+          for (const i of [-1, 1]) for (const d of [18, 42]) air.lineBetween(x + i * d, y - 18, x + i * (d + 18), y).lineBetween(x + i * (d + 18), y, x + i * d, y + 18);
+        }
+      }
 
       const r = this.rope.clear(), h = orb.hook;
       if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }

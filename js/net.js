@@ -19,7 +19,7 @@
       b.className = open ? 'orb' : 'orb locked'; b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
       img.src = s.icon || s.img; img.alt = ''; label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
       b.append(img, s.name, label);
-      if (!open && s.need && !link) { // how far along they are
+      if (!open && s.need?.n > 1) { // how far along they are
         const { stat, n, from = 0, per = 1, unit } = s.need, v = Math.max(from, me?.[stat] || 0), bar = document.createElement('div'), fill = document.createElement('i'), count = document.createElement('small');
         bar.className = 'bar'; fill.style.width = (v - from) / (n - from) * 100 + '%'; bar.append(fill);
         count.className = 'count'; count.textContent = `${Math.floor(v / per)} / ${n / per}${unit}`; b.append(bar, count);
@@ -51,7 +51,7 @@
   // the server checks the username first; `then` only runs if it's free
   const hello = then => {
     put('name', $('name').value);
-    socket?.emit('hello', { name: $('name').value, token, skin: skin.id }, res => {
+    socket?.emit('hello', { name: $('name').value, token, skin: skin.id, tz: new Date().getTimezoneOffset() }, res => {
       if (res.error) return void ($('status').textContent = nameError = res.error);
       $('name').value = res.name; put('name', res.name);
       if ($('status').textContent === nameError) $('status').textContent = '';

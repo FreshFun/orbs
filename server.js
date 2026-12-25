@@ -104,7 +104,8 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => {
 });
 const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
-const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
+const dayNow = (tz = 0) => Math.floor((Date.now() - tz * 60000) / 86400000); // tz: minutes behind UTC, so days change at the player's midnight
+const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
 const DEFAULT = OB.SKINS[0].id;
 const allowed = (id, me) => { const k = OB.SKINS.find(k => k.id === id); return k && OB.unlocked(k, me) ? k.id : DEFAULT; };
 const openSkins = me => OB.SKINS.filter(k => OB.unlocked(k, me)).map(k => k.id);
@@ -157,7 +158,7 @@ function finish(race, winner, crossed) {
   const loser = race.players.find(o => o !== winner), a = winner.prof, b = loser.prof;
   const delta = Math.round(32 * (1 - 1 / (1 + 10 ** ((b.r - a.r) / 400))));
   const time = race.go ? +((Date.now() - race.go) / 1000).toFixed(2) : 0;
-  a.r += delta; b.r = Math.max(0, b.r - delta); a.w++; b.l++;
+  a.r += delta; b.r = Math.max(0, b.r - delta); a.w++; b.l++; a.streak = (a.streak || 0) + 1; b.streak = 0;
   a.peak = Math.max(a.peak || 0, a.r); // a rank reached once keeps its orb unlocked
   if (crossed) a.best = Math.min(a.best || Infinity, time);
   for (const p of race.players) {
@@ -185,12 +186,13 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, n: 0, chat: 0, typed: 0, ev: [] };
+  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
   s.on('hello', async (d, reply) => {
     if (typeof d?.token !== 'string' || d.token.length < 16) return;
+    p.tz = Math.max(-840, Math.min(720, +d.tz || 0));
     const wait = catchUp(); if (wait) await (p.ready = wait);
     if (!players.has(p)) return; // left while we were looking
     const { prof, error } = claim(sha(d.token), d.name);
@@ -256,11 +258,16 @@ io.on('connection', s => {
 let ticks = 0;
 setInterval(() => {
   for (const prof of new Set([...players].filter(p => p.room && p.prof).map(p => p.prof))) prof.t = (prof.t || 0) + 1;
+  for (const p of players) if (p.room && p.prof) { // days in a row
+    const prof = p.prof, today = dayNow(p.tz);
+    if (today > (prof.day || 0)) { prof.days = today === prof.day + 1 ? prof.days + 1 : 1; prof.day = today; }
+  }
   if (++ticks % 30 === 0) save();
   // tell players about orbs they just unlocked, and take off any they no longer have (the owner name moved)
   for (const p of players) if (p.prof) {
     const me = stats(p.prof), open = openSkins(me), fresh = open.filter(id => !p.open.includes(id));
     p.skin = allowed(p.skin, me);
+    if (!me.owner) for (const k of OB.SKINS) if (k.need && open.includes(k.id) && !me.got.includes(k.id)) (p.prof.got ||= []).push(k.id);
     if (fresh.length || open.length !== p.open.length) p.s.emit('you', me);
     if (fresh.length && !me.owner) { save(); p.s.emit('unlock', fresh); }
     p.open = open;
@@ -289,6 +296,7 @@ setInterval(() => {
         p.orb.step(OB.toInput(m), p.fx);
         if (p.orb.hook?.t === 1) p.prof.hooks = (p.prof.hooks || 0) + 1; // t is 1 only on the tick it grabs a wall
         if (p.orb.jumped) p.prof.jumps = (p.prof.jumps || 0) + 1;
+        if (p.room === 'global' && !p.prof.secret && OB.within(OB.level.secret, p.orb.body.position)) p.prof.secret = 1;
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);
       }
     }

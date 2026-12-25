@@ -121,8 +121,18 @@ OB.Orb = class {
         if (h.len < old) { const k = 1 + (old - h.len) / old * .6; vx *= k; vy *= k; } // pumping
       }
     }
-    const sp = Math.hypot(vx, vy);
-    if (sp > C.MAX) { vx *= C.MAX / sp; vy *= C.MAX / sp; }
+    if (this.level.glide && !g && !this.hook && input.down('Space') && vy > 2.5) { // glide: fall slowly, and a dive turns into forward speed
+      const cut = (vy - 2.5) * .18;
+      if (vy > 5) vx += cut * .7 * (Math.abs(vx) > 1 ? Math.sign(vx) : this.face);
+      vy -= cut;
+      if (dir && vx * dir < 18) vx += .15 * dir;
+    }
+    for (const z of this.level.zones || []) if (OB.within(z, p)) {
+      if (z[4] === 'wind') { if (vy > -z[5]) vy = Math.max(-z[5], vy - 1); }
+      else { const s = Math.hypot(vx, vy); if (s > 2) { vx *= 1 + 1.2 / s; vy *= 1 + 1.2 / s; } }
+    }
+    const sp = Math.hypot(vx, vy), max = this.level.max || C.MAX;
+    if (sp > max) { vx *= max / sp; vy *= max / sp; }
     this.M.Body.setVelocity(b, { x: vx, y: vy });
 
     const before = { x: vx, y: vy + C.G };

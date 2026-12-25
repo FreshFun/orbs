@@ -58,13 +58,13 @@
   const setMode = m => { stopRoll(); net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark' ? net.map : null); window.__orb.reset(); };
 
   const net = OB.net = {
-    mode: 'practice', frozen: false,
+    mode: 'practice', frozen: false, off: { x: 0, y: 0 },
     tick(input) {
       if (this.frozen) return false;
       if (this.mode !== 'practice') socket.emit('in', { n: ++seq, k: [...input.keys], p: [...input.pressed], r: [...input.up], a: [input.aim.x, input.aim.y] });
       return true;
     },
-    after(orb) { if (this.mode !== 'practice') { const p = orb.body.position; hist.set(seq, { x: p.x, y: p.y }); } },
+    after(orb) { if (this.mode !== 'practice') { const p = orb.body.position, v = orb.body.velocity; hist.set(seq, { x: p.x, y: p.y, vx: v.x, vy: v.y }); } },
     draw(scene) {
       stage = scene;
       layer ||= scene.add.graphics().setDepth(6); layer.clear();
@@ -96,7 +96,7 @@
       }
       for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); o.ball.destroy(); o.badge?.destroy(); seen.delete(id); }
       if (owner && net.mode !== 'practice') {
-        const q = scene.orb.body.position;
+        const q = scene.orb.view || scene.orb.body.position;
         selfTag ||= scene.add.image(0, 0, 'ownerTag').setDisplaySize(80, 20).setDepth(8);
         selfTag.setPosition(q.x, q.y - 38);
       }
@@ -104,7 +104,7 @@
       for (const [id, b] of bubbles) {
         if (Date.now() > b.until) { b.text?.destroy(); bubbles.delete(id); continue; }
         b.text ||= scene.add.text(0, 0, b.said, { fontSize: '14px', color: '#e8f3ff', backgroundColor: '#0b2a54', align: 'center', padding: { x: 8, y: 5 }, wordWrap: { width: 200, useAdvancedWrap: true } }).setOrigin(.5, 1).setDepth(9).setResolution(2);
-        const mine = id === socket.id, o = mine ? scene.orb.body.position : seen.get(id);
+        const mine = id === socket.id, o = mine ? scene.orb.view || scene.orb.body.position : seen.get(id);
         b.text.setVisible(!!o);
         if (b.typing) b.text.setText('• • •'.slice(0, 1 + 2 * (Math.floor(Date.now() / 300) % 3)).padEnd(5));
         const t = Math.min(1, (Date.now() - b.born) / 220) - 1; // pop in with a little overshoot
@@ -164,10 +164,13 @@
     const ex = me.x - h.x, ey = me.y - h.y, err = Math.hypot(ex, ey);
     for (const n of hist.keys()) if (n <= me.n) hist.delete(n);
     if (err < 2) return;
-    const k = err > 80 ? 1 : .2, p = orb.body.position;
-    M.Body.setPosition(orb.body, { x: p.x + ex * k, y: p.y + ey * k });
-    if (k === 1) M.Body.setVelocity(orb.body, { x: me.vx, y: me.vy });
-    for (const q of hist.values()) { q.x += ex * k; q.y += ey * k; }
+    const k = err > 80 ? 1 : .2, p = orb.body.position, v = orb.body.velocity;
+    const cx = ex * k, cy = ey * k, dvx = me.vx - h.vx, dvy = me.vy - h.vy;
+    M.Body.setPosition(orb.body, { x: p.x + cx, y: p.y + cy });
+    M.Body.setVelocity(orb.body, { x: v.x + dvx, y: v.y + dvy }); // fix speed too, or the error keeps coming back
+    if (orb.prev) { orb.prev.x += cx; orb.prev.y += cy; }
+    if (k < 1) { net.off.x -= cx; net.off.y -= cy; } // ease small corrections in on screen
+    for (const q of hist.values()) { q.x += cx; q.y += cy; q.vx += dvx; q.vy += dvy; }
   });
   const drop = id => { bubbles.get(id)?.text?.destroy(); bubbles.delete(id); };
   const bubble = (id, data) => { drop(id); bubbles.set(id, { born: Date.now(), ...data }); };

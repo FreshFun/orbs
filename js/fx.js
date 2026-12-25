@@ -36,7 +36,7 @@ OB.FX = class {
     trail.forEach((q, i) => { if (i && sp > 4) { const o = trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, sp > 16 ? 0xffb36b : color, i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
   }
   draw(orb, dt) {
-    const g = this.g.clear(), p = orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
+    const g = this.g.clear(), p = orb.view || orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
     this.k = k; this.trailFor(this.trail, p, sp, OB.skin.color);
     this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
     for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }

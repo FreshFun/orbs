@@ -86,24 +86,31 @@
       const cam = this.cameras.main, p = orb.body.position, v = orb.body.velocity, dt = Math.min(delta, 50);
       const w = cam.getWorldPoint(input.mouse.x, input.mouse.y); input.aim.x = Math.round(w.x); input.aim.y = Math.round(w.y);
       if (!paused || OB.net.mode !== 'practice') {
-        for (this.acc += dt; this.acc >= 16.66; this.acc -= 16.66) {
+        const STEP = 1000 / 60;
+        for (this.acc += dt; this.acc >= STEP; this.acc -= STEP) {
+          orb.prev = { x: orb.body.position.x, y: orb.body.position.y };
           if (OB.net.tick(input)) { orb.step(input, fx); OB.net.after(orb); }
           input.pressed.clear(); input.up.clear();
         }
       }
+      // draw between the last two physics steps, so the orb moves evenly at any screen refresh rate
+      const now = orb.body.position, was = orb.prev, a = Math.min(1, this.acc / (1000 / 60)), off = OB.net.off;
+      const smooth = was && Math.hypot(now.x - was.x, now.y - was.y) < 60; // don't glide across a reset
+      off.x *= Math.pow(.85, dt / 16.7); off.y *= Math.pow(.85, dt / 16.7);
+      const view = orb.view = { x: (smooth ? was.x + (now.x - was.x) * a : now.x) + off.x, y: (smooth ? was.y + (now.y - was.y) * a : now.y) + off.y };
       const sp = Math.hypot(v.x, v.y), ease = 1 - Math.pow(.87, dt / 16.7);
-      this.focus.x += (p.x + v.x * 9 - this.focus.x) * ease; this.focus.y += (p.y + v.y * 6 - this.focus.y) * ease;
+      this.focus.x += (view.x + v.x * 9 - this.focus.x) * ease; this.focus.y += (view.y + v.y * 6 - this.focus.y) * ease;
       const base = Math.max(.55, Math.min(1.15, this.scale.height / 800, this.scale.width / 700));
       cam.zoom += (base * (1 - Math.min(sp, 25) * .009 + fx.punch * .07) - cam.zoom) * .08;
       cam.centerOn(this.focus.x, this.focus.y);
       fx.draw(orb, dt); OB.net.draw(this);
 
       const r = this.rope.clear(), h = orb.hook;
-      if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(p.x, p.y, p.x + (h.x - p.x) * t, p.y + (h.y - p.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(p.x, p.y, p.x + (h.x - p.x) * t, p.y + (h.y - p.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }
+      if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }
       else { const q = orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
 
       OB.dress(this.face, OB.skin.id, this.time.now);
-      OB.deform(this.ball, this.face, p.x, p.y, v.x, v.y, fx.squash, orb.angle);
+      OB.deform(this.ball, this.face, view.x, view.y, v.x, v.y, fx.squash, orb.angle);
       $('spd').textContent = Math.round(sp * 6); $('en').style.width = orb.energy + '%'; $('dr').style.width = orb.drift + '%';
     }
   }

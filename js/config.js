@@ -8,7 +8,7 @@ window.OB = {
   IMPACT: 8, REBOUND: 0.38
 };
 // Skins: put a square transparent PNG in img/ and add a line here. The first one is the default.
-// color is used for the speed trail; 'rainbow' cycles through every color.
+// color is used for the speed trail; 'rainbow' cycles through every color in time with the RGB orb (32 frames x 80 ms).
 // Locks: `admin: true` is for the owner only. `need` unlocks the skin once the player's saved stat reaches n:
 // t = seconds played, w = races won, hooks = times hooked onto a wall, jumps = times jumped, peak = highest rating ever reached,
 // words = words said in Global chat, discord = 1 once they've opened the Discord invite (`link`) from the Orbs screen.

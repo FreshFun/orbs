@@ -6,6 +6,8 @@
   let skin = OB.SKINS.find(s => s.id === get('skin')) || OB.SKINS[0], seq = 0, others = [], layer, stage, searching = false;
   let owner = false, selfTag, pinged = 0;
   const pic = (src, className, alt) => Object.assign(new Image(), { src, className, alt });
+  let sent; // the controls sent for the current tick
+  const silent = { sound() {}, burst() {}, impact() {}, boost() {} };
   const hist = new Map(), seen = new Map(), bubbles = new Map(), socket = window.io ? io() : null;
   const token = get('token') || crypto.getRandomValues(new Uint32Array(4)).join('-');
   put('token', token); $('name').value = get('name') || '';
@@ -51,9 +53,9 @@
     $('roll').hidden = false; $('rollTitle').textContent = 'Choosing map';
     strip.style.transition = 'none'; strip.style.transform = at(3);
     strip.offsetWidth; // apply the start position before animating
-    strip.style.transition = `transform ${OB.ROLL - 900}ms cubic-bezier(.1,.7,.15,1)`; strip.style.transform = at(stop);
-    later(() => { strip.children[stop].classList.add('won'); $('rollTitle').textContent = OB.tracks[chosen].name; }, OB.ROLL - 900);
-    later(() => { $('roll').hidden = true; }, OB.ROLL);
+    strip.style.transition = `transform ${OB.MAP_ROLL - 900}ms cubic-bezier(.1,.7,.15,1)`; strip.style.transform = at(stop);
+    later(() => { strip.children[stop].classList.add('won'); $('rollTitle').textContent = OB.tracks[chosen].name; }, OB.MAP_ROLL - 900);
+    later(() => { $('roll').hidden = true; }, OB.MAP_ROLL);
   };
   const setMode = m => { stopRoll(); net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark' ? net.map : null); window.__orb.reset(); };
 
@@ -61,10 +63,10 @@
     mode: 'practice', frozen: false, off: { x: 0, y: 0 },
     tick(input) {
       if (this.frozen) return false;
-      if (this.mode !== 'practice') socket.emit('in', { n: ++seq, k: [...input.keys], p: [...input.pressed], r: [...input.up], a: [input.aim.x, input.aim.y] });
+      if (this.mode !== 'practice') socket.emit('in', sent = { n: ++seq, k: [...input.keys], p: [...input.pressed], r: [...input.up], a: [input.aim.x, input.aim.y] });
       return true;
     },
-    after(orb) { if (this.mode !== 'practice') { const p = orb.body.position, v = orb.body.velocity; hist.set(seq, { x: p.x, y: p.y, vx: v.x, vy: v.y }); } },
+    after(orb) { if (this.mode !== 'practice') hist.set(seq, { input: sent, orb: orb.save() }); },
     draw(scene) {
       stage = scene;
       layer ||= scene.add.graphics().setDepth(6); layer.clear();
@@ -139,7 +141,7 @@
   socket.on('count', n => $('count').textContent = 'Players online: ' + n);
   socket.on('race', d => {
     search(false); net.map = d.map; setMode('spark'); net.frozen = true; msg(''); OB.resume(); roll(d.map);
-    [`vs ${d.vs} (${d.rank}). 3`, '2', '1'].forEach((text, i) => later(() => msg(text), OB.ROLL + i * 1000));
+    [`vs ${d.vs} (${d.rank}). 3`, '2', '1'].forEach((text, i) => later(() => msg(text), OB.MAP_ROLL + i * 1000));
   });
   socket.on('go', () => { net.frozen = false; msg('Go! Race to the orange line', 1500); });
   socket.on('end', d => {
@@ -159,18 +161,18 @@
   socket.on('snap', ({ me, others: list }) => {
     if (net.mode === 'practice') return;
     others = list;
-    const h = hist.get(me.n), orb = window.__orb, M = orb.M;
+    const h = hist.get(me.n)?.orb, s = me.orb, orb = window.__orb;
     if (!h) return;
-    const ex = me.x - h.x, ey = me.y - h.y, err = Math.hypot(ex, ey);
     for (const n of hist.keys()) if (n <= me.n) hist.delete(n);
-    if (err < 2) return;
-    const k = err > 80 ? 1 : .2, p = orb.body.position, v = orb.body.velocity;
-    const cx = ex * k, cy = ey * k, dvx = me.vx - h.vx, dvy = me.vy - h.vy;
-    M.Body.setPosition(orb.body, { x: p.x + cx, y: p.y + cy });
-    M.Body.setVelocity(orb.body, { x: v.x + dvx, y: v.y + dvy }); // fix speed too, or the error keeps coming back
+    if (Math.hypot(s.x - h.x, s.y - h.y) < .5 && Math.hypot(s.vx - h.vx, s.vy - h.vy) < .5 && !s.hook === !h.hook) return;
+    // Wrong guess: go back to the server's state and replay the controls it hasn't seen yet. (Adding the old
+    // error to the current speed instead is what used to fling the orb around.)
+    const { x, y } = orb.body.position;
+    orb.load(s);
+    for (const q of hist.values()) { orb.step(OB.toInput(q.input), silent); q.orb = orb.save(); }
+    const cx = orb.body.position.x - x, cy = orb.body.position.y - y;
     if (orb.prev) { orb.prev.x += cx; orb.prev.y += cy; }
-    if (k < 1) { net.off.x -= cx; net.off.y -= cy; } // ease small corrections in on screen
-    for (const q of hist.values()) { q.x += cx; q.y += cy; q.vx += dvx; q.vy += dvy; }
+    if (Math.hypot(cx, cy) < 80) { net.off.x -= cx; net.off.y -= cy; } // ease small corrections in on screen
   });
   const drop = id => { bubbles.get(id)?.text?.destroy(); bubbles.delete(id); };
   const bubble = (id, data) => { drop(id); bubbles.set(id, { born: Date.now(), ...data }); };

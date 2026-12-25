@@ -2,6 +2,8 @@
 OB.Orb = class {
   constructor(scene, solids, level = OB.level) {
     const M = Phaser.Physics.Matter.Matter;
+    // Phaser's copy of Matter uses other values than the server's, which made the two disagree on bounces
+    M.Resolver._restingThresh = 2; M.Resolver._restingThreshTangent = Math.sqrt(6);
     this.level = level; this.M = M; this.solids = solids; this.scene = scene;
     this.body = scene.matter.add.circle(0, 0, OB.R, { friction: 0, frictionStatic: 0, frictionAir: 0, restitution: 0, inertia: Infinity });
     this.reset();
@@ -9,6 +11,19 @@ OB.Orb = class {
   reset() {
     this.M.Body.setPosition(this.body, this.level.spawn); this.M.Body.setVelocity(this.body, { x: 0, y: 0 });
     Object.assign(this, { energy: 100, drift: 0, coyote: 0, buffer: 0, hook: null, ground: null, touching: new Set(), angle: 0, spin: 0, face: 1, drifting: false });
+  }
+  // everything step() depends on, as plain data, so the server can send it and the client can rewind to it
+  save() {
+    const { position: p, velocity: v } = this.body, at = s => this.solids.indexOf(s), g = this.ground;
+    return {
+      x: p.x, y: p.y, vx: v.x, vy: v.y, energy: this.energy, drift: this.drift, coyote: this.coyote, buffer: this.buffer,
+      face: this.face, angle: this.angle, spin: this.spin, drifting: this.drifting, hook: this.hook && { ...this.hook },
+      ground: g && { s: at(g.s), nx: g.nx, ny: g.ny }, touching: [...this.touching].map(at)
+    };
+  }
+  load({ x, y, vx, vy, ground, touching, hook, ...rest }) {
+    this.M.Body.setPosition(this.body, { x, y }); this.M.Body.setVelocity(this.body, { x: vx, y: vy });
+    Object.assign(this, rest, { hook: hook && { ...hook }, ground: ground && { ...ground, s: this.solids[ground.s] }, touching: new Set(touching.map(i => this.solids[i])) });
   }
   // closest surface point on every solid near the orb
   contacts() {
@@ -139,3 +154,5 @@ OB.Orb = class {
     this.angle += this.spin;
   }
 };
+// one tick of controls as sent over the network, in the form step() reads
+OB.toInput = m => ({ down: c => m.k.includes(c), hit: c => m.p.includes(c), released: c => m.r.includes(c), aim: { x: +m.a[0] || 0, y: +m.a[1] || 0 } });

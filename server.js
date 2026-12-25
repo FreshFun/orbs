@@ -71,7 +71,6 @@ function makeSim(level = OB.level) {
   return new OB.Orb({ matter: { add: { circle: (x, y, r, o) => add(Matter.Bodies.circle(x, y, r, o)) }, world: { step: d => Matter.Engine.update(engine, d) } } }, solids, level);
 }
 const list = a => Array.isArray(a) && a.length < 12;
-const toInput = m => ({ down: c => m.k.includes(c), hit: c => m.p.includes(c), released: c => m.r.includes(c), aim: { x: +m.a[0] || 0, y: +m.a[1] || 0 } });
 
 function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[races.get(room).map]); p.q.length = 0; p.ev = []; }
 function leave(p) {
@@ -109,7 +108,7 @@ function start(a, b) {
     const o = p === a ? b : a;
     p.s.emit('race', { vs: o.prof.name, rank: rank(o.prof.r), map });
   }
-  setTimeout(() => { if (races.has(race.id)) { race.go = Date.now(); io.to(race.id).emit('go'); } }, OB.ROLL + 3000);
+  setTimeout(() => { if (races.has(race.id)) { race.go = Date.now(); io.to(race.id).emit('go'); } }, OB.MAP_ROLL + 3000);
 }
 
 io.on('connection', s => {
@@ -188,7 +187,7 @@ setInterval(() => {
       if (race && !race.go) { p.q.length = 0; continue; }
       while (p.room && p.credit >= 1 && p.q.length) {
         const m = p.q.shift(); p.credit--; p.n = m.n;
-        p.orb.step(toInput(m), p.fx);
+        p.orb.step(OB.toInput(m), p.fx);
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);
       }
     }
@@ -196,9 +195,8 @@ setInterval(() => {
     for (const p of players) {
       if (!p.room) continue;
       if (p.ev.length) { p.s.to(p.room).emit('fx', p.s.id, p.ev); p.ev = []; } // to() skips the sender
-      const { position: q, velocity: v } = p.orb.body;
       p.s.volatile.emit('snap', {
-        me: { n: p.n, x: q.x, y: q.y, vx: v.x, vy: v.y },
+        me: { n: p.n, orb: p.orb.save() },
         others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y, round(o.orb.body.velocity.x), round(o.orb.body.velocity.y), round(o.orb.angle), isOwner(o.prof)])
       });
     }

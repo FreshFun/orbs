@@ -81,3 +81,9 @@ body.touch #log{max-height:66px;overflow:auto}body.touch input{font-size:16px}
 @media (max-height:500px){.emblem{display:none}}
 .owner{height:20px;vertical-align:middle;margin-right:4px}.gem{width:18px;height:18px;vertical-align:-4px;margin-right:4px}
 #log .pop{animation:pop .25s ease-out}@keyframes pop{from{opacity:0;transform:translateX(-14px)}}
+#roll{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;overflow:hidden;text-align:center;background:rgba(3,8,20,.9);pointer-events:none}#roll[hidden]{display:none}
+#reel{position:relative;height:130px}#strip{position:absolute;top:10px;left:50%;display:flex;gap:12px}
+#reel::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#7cc8ff;opacity:.6}
+.map{flex:none;box-sizing:border-box;width:180px;padding:9px;border:1px solid #2b5288;background:#0b1d3a;font:500 12px Orbitron,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#e8f3ff}
+.map canvas{display:block;width:160px;height:70px;margin-bottom:8px}
+.map.won{border-color:#7cc8ff;box-shadow:0 0 26px rgba(59,155,255,.7)}

@@ -15,3 +15,4 @@ OB.SKINS = [
   { id: 'vortex', name: 'Vortex', img: 'img/vortex.webp', icon: 'img/vortex-icon.webp', frames: 32, ms: 60, color: 0x3fc4ff },
   { id: 'night', name: 'Night', img: 'img/night.webp', icon: 'img/night-icon.webp', frames: 30, ms: 30, color: 0x3fa6a6 }
 ];
+OB.ROLL = 3500; // ms the Race map roll takes before the countdown

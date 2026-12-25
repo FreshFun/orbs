@@ -52,7 +52,7 @@
       this.bg = this.add.graphics(); this.solids = [];
       fx = this.fx = new OB.FX(this);
       this.setTrack(OB.level);
-      OB.setTrack = racing => this.setTrack(racing ? OB.race : OB.level);
+      OB.setTrack = i => this.setTrack(i == null ? OB.level : OB.tracks[i]);
       this.rope = this.add.graphics().setDepth(6); for (const [id, img] of art) {
         const s = OB.skinOf(id);
         if (s.frames) this.textures.addSpriteSheet(id, img, { frameWidth: 128, frameHeight: 128, endFrame: s.frames - 1 });
@@ -73,7 +73,7 @@
       for (let i = 0; i < L.w / 14; i++) { const r = Math.random() * 3; bg.fillStyle(0x9fb4ff, Math.random() * .35).fillRect(Math.random() * L.w, Math.random() * L.h, r, r); }
       this.solids = L.solids.map(([x, y, w, h, deg = 0, slick]) => {
         const body = this.matter.add.rectangle(x, y, w, h, { isStatic: true, angle: deg * Math.PI / 180, friction: 0 });
-        const pts = body.vertices.map(v => ({ x: v.x, y: v.y })), c = slick ? 0xff6b8a : 0x6fe7ff;
+        const pts = body.vertices.map(v => ({ x: v.x, y: v.y })), c = slick ? 0xff6b8a : L.color || 0x6fe7ff;
         bg.fillStyle(0x1b2342).fillPoints(pts, true).lineStyle(7, c, .08).strokePoints(pts, true).lineStyle(1.5, c, .7).strokePoints(pts, true);
         return { body, slick };
       });

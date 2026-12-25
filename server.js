@@ -21,7 +21,7 @@ const spare = () => `Orb${crypto.randomInt(10000, 100000)}`;
 global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb'].forEach(f => require(`./js/${f}.js`));
 
-const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || OB.race.finish;
+const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 0; // FINISH overrides every map, for testing
 const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/net.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
@@ -73,7 +73,7 @@ function makeSim(level = OB.level) {
 const list = a => Array.isArray(a) && a.length < 12;
 const toInput = m => ({ down: c => m.k.includes(c), hit: c => m.p.includes(c), released: c => m.r.includes(c), aim: { x: +m.a[0] || 0, y: +m.a[1] || 0 } });
 
-function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.race); p.q.length = 0; p.ev = []; }
+function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[races.get(room).map]); p.q.length = 0; p.ev = []; }
 function leave(p) {
   queue.delete(p);
   const race = races.get(p.room);
@@ -96,16 +96,20 @@ function finish(race, winner, crossed) {
   }
   save();
 }
+let lastMap = -1;
 function start(a, b) {
-  const race = { id: `race${++raceNo}`, players: [a, b], go: 0 };
+  let map;
+  do map = crypto.randomInt(OB.tracks.length); while (map === lastMap); // never the same map twice running
+  lastMap = map;
+  const race = { id: `race${++raceNo}`, players: [a, b], go: 0, map };
   races.set(race.id, race);
   for (const p of race.players) {
     queue.delete(p); if (p.room) p.s.leave(p.room);
     enter(p, race.id);
     const o = p === a ? b : a;
-    p.s.emit('race', { vs: o.prof.name, rank: rank(o.prof.r) });
+    p.s.emit('race', { vs: o.prof.name, rank: rank(o.prof.r), map });
   }
-  setTimeout(() => { if (races.has(race.id)) { race.go = Date.now(); io.to(race.id).emit('go'); } }, 3000);
+  setTimeout(() => { if (races.has(race.id)) { race.go = Date.now(); io.to(race.id).emit('go'); } }, OB.ROLL + 3000);
 }
 
 io.on('connection', s => {
@@ -185,7 +189,7 @@ setInterval(() => {
       while (p.room && p.credit >= 1 && p.q.length) {
         const m = p.q.shift(); p.credit--; p.n = m.n;
         p.orb.step(toInput(m), p.fx);
-        if (race && p.orb.body.position.x > FINISH) finish(race, p, true);
+        if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);
       }
     }
     if (++tick % 3) continue;

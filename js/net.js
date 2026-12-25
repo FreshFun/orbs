@@ -33,7 +33,29 @@
     });
   };
   const msg = (t, ms) => { $('msg').textContent = t; if (ms) setTimeout(() => { if ($('msg').textContent === t) $('msg').textContent = ''; }, ms); };
-  const setMode = m => { net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark'); window.__orb.reset(); };
+  // slot-machine roll through the maps, stopping on the one the server picked
+  let timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  const stopRoll = () => { timers.forEach(clearTimeout); timers = []; $('roll').hidden = true; };
+  const card = t => {
+    const d = document.createElement('div'), c = document.createElement('canvas'), name = document.createElement('b');
+    d.className = 'map'; c.width = 320; c.height = 140; name.textContent = t.name;
+    const g = c.getContext('2d'), sx = c.width / t.w, sy = c.height / t.h, color = '#' + t.color.toString(16).padStart(6, '0');
+    for (const [x, y, w, h, , slick] of t.solids.slice(4)) { g.fillStyle = slick ? '#ff6b8a' : color; g.fillRect((x - w / 2) * sx, (y - h / 2) * sy, Math.max(3, w * sx), Math.max(3, h * sy)); }
+    g.fillStyle = color; g.fillRect(0, 1200 * sy, c.width, 3);
+    d.append(c, name); return d;
+  };
+  const roll = chosen => {
+    const n = OB.tracks.length, stop = 24, strip = $('strip'), at = i => `translateX(${-(i * 192 + 90)}px)`;
+    strip.replaceChildren(...Array.from({ length: stop + 8 }, (_, i) => card(OB.tracks[((chosen - stop + i) % n + n) % n])));
+    $('roll').hidden = false; $('rollTitle').textContent = 'Choosing map';
+    strip.style.transition = 'none'; strip.style.transform = at(3);
+    strip.offsetWidth; // apply the start position before animating
+    strip.style.transition = `transform ${OB.ROLL - 900}ms cubic-bezier(.1,.7,.15,1)`; strip.style.transform = at(stop);
+    later(() => { strip.children[stop].classList.add('won'); $('rollTitle').textContent = OB.tracks[chosen].name; }, OB.ROLL - 900);
+    later(() => { $('roll').hidden = true; }, OB.ROLL);
+  };
+  const setMode = m => { stopRoll(); net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark' ? net.map : null); window.__orb.reset(); };
 
   const net = OB.net = {
     mode: 'practice', frozen: false,
@@ -46,7 +68,7 @@
     draw(scene) {
       stage = scene;
       layer ||= scene.add.graphics().setDepth(6); layer.clear();
-      if (this.mode === 'spark') layer.lineStyle(4, 0xffb36b, .8).lineBetween(OB.race.finish, 30, OB.race.finish, 1200);
+      if (this.mode === 'spark') layer.lineStyle(4, 0xffb36b, .8).lineBetween(OB.tracks[this.map].finish, 30, OB.tracks[this.map].finish, 1200);
       const live = new Set();
       for (const [id, x, y, s, name, hx, hy, vx, vy, angle, boss] of others) {
         
@@ -116,8 +138,8 @@
   socket.on('board', d => { fill('topRank', d.ranked); fill('topTime', d.time); $('mine').textContent = d.mine; });
   socket.on('count', n => $('count').textContent = 'Players online: ' + n);
   socket.on('race', d => {
-    search(false); setMode('spark'); net.frozen = true; OB.resume();
-    msg(`vs ${d.vs} (${d.rank}). 3`); setTimeout(() => msg('2'), 1000); setTimeout(() => msg('1'), 2000);
+    search(false); net.map = d.map; setMode('spark'); net.frozen = true; msg(''); OB.resume(); roll(d.map);
+    [`vs ${d.vs} (${d.rank}). 3`, '2', '1'].forEach((text, i) => later(() => msg(text), OB.ROLL + i * 1000));
   });
   socket.on('go', () => { net.frozen = false; msg('Go! Race to the orange line', 1500); });
   socket.on('end', d => {

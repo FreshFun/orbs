@@ -32,8 +32,8 @@ OB.SKINS = [
   { id: 'rgb', name: 'RGB', img: 'img/rgb.webp', icon: 'img/rgb-icon.webp', frames: 30, ms: 80, color: 'rainbow', need: { stat: 'jumps', n: 10000, unit: ' jumps', text: 'Jump 10,000 times' } },
   { id: 'hybrid', name: 'Hybrid', img: 'img/hybrid.webp', icon: 'img/hybrid-icon.webp', frames: 125, ms: 50, color: 0xa07bff, need: { stat: 'w', n: 50, unit: ' wins', text: 'Win 50 races' } },
   { id: 'tao', name: 'Tao Mandalas', img: 'img/tao.png', color: 0xffd23f, glow: true, need: { stat: 'streak', n: 10, unit: ' wins', text: 'Win 10 races in a row' } },
-  { id: 'prismatic', name: 'Prismatic', img: 'img/prismatic.png', color: 0xffb3c7, need: { stat: 'orbs', n: 8, unit: ' orbs', text: 'Unlock 8 other orbs' } },
-  { id: 'nebula', name: 'Nebula', img: 'img/nebula.png', color: 0xf53dff, need: { stat: 'air', n: 36000, per: 3600, unit: ' min', text: 'Spend 10 minutes in the air' } },
+  { id: 'prismatic', name: 'Prismatic', img: 'img/prismatic.webp', icon: 'img/prismatic-icon.webp', frames: 28, ms: 40, color: 0xffb3c7, need: { stat: 'orbs', n: 8, unit: ' orbs', text: 'Unlock 8 other orbs' } },
+  { id: 'nebula', name: 'Nebula', img: 'img/nebula.webp', icon: 'img/nebula-icon.webp', frames: 25, ms: 100, color: 0xf53dff, need: { stat: 'air', n: 36000, per: 3600, unit: ' min', text: 'Spend 10 minutes in the air' } },
   { id: 'cube', name: 'Cube', img: 'img/cube.png', icon: 'img/cube-icon.gif', frames: 13, ms: 90, color: 0xa8e000, need: { stat: 'still', n: 300, per: 60, unit: ' min', text: 'Stay completely still for 5 minutes in Global' } },
   { id: 'bloodlust', name: 'Bloodlust', img: 'img/bloodlust.png', color: 0xff3347, need: { stat: 'days', n: 7, unit: ' days', text: 'Play 7 days in a row' } }
 ];

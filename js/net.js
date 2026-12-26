@@ -62,7 +62,7 @@
   // slot-machine roll through the maps, stopping on the one the server picked
   let timers = [];
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
-  const stopRoll = () => { timers.forEach(clearTimeout); timers = []; $('roll').hidden = true; };
+  const stopRoll = () => { timers.forEach(clearTimeout); timers = []; $('roll').hidden = $('cd').hidden = true; };
   const card = t => {
     const d = document.createElement('div'), c = document.createElement('canvas'), name = document.createElement('b');
     d.className = 'map'; c.width = 320; c.height = 140; name.textContent = t.name;
@@ -80,6 +80,64 @@
     later(() => { strip.children[stop].classList.add('won'); $('rollTitle').textContent = OB.tracks[chosen].name; }, OB.MAP_ROLL - 900);
     later(() => { $('roll').hidden = true; }, OB.MAP_ROLL);
   };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, snd = (...a) => window.__orb?.scene.fx.sound(...a);
+  const badge = i => pic(badges[i], '', ''), tierOf = name => Math.max(0, OB.RANKS.findIndex(k => k.name === name));
+  // Race countdown: every number slams in with a shock ring, a boom, and a kick of the camera, harder each time
+  const BEATS = { 3: ['#6fe7ff', 1], 2: ['#ffc84a', 1.6], 1: ['#ff4d5e', 2.4], 'GO!': ['#7dffa0', 3] };
+  const beat = (text, note) => {
+    const [color, force] = BEATS[text], go = text === 'GO!', b = document.createElement('b'), flash = document.createElement('span'), rings = [1, 2, 3].slice(0, Math.ceil(force)).map(() => document.createElement('i')), fx = window.__orb?.scene.fx;
+    b.textContent = text; $('beat').replaceChildren(flash, ...rings, b); // new elements, so the animations start again
+    if (note) { const s = document.createElement('small'); s.textContent = note; $('beat').append(s); }
+    $('beat').className = go ? 'go' : ''; $('beat').style.setProperty('--c', color); $('beat').style.setProperty('--f', force); $('cd').hidden = false;
+    snd(90 + force * 25, .5, 'sine', .3); snd(go ? 1050 : 330 + force * 110, go ? .6 : .22, 'square', .05); if (go) snd(1400, .7, 'sawtooth', .05);
+    if (fx && !calm()) { fx.punch = force * .7; if (fx.shakeOn) fx.scene.cameras.main.shake(140 + force * 50, .002 * force); }
+  };
+  const versus = d => {
+    const side = (name, i, cls) => { const e = document.createElement('div'), n = document.createElement('b'), k = document.createElement('small'); e.className = cls; n.textContent = name; k.textContent = OB.RANKS[i].name; e.append(badge(i), n, k); return e; }, x = document.createElement('i');
+    x.textContent = 'VS'; $('versus').replaceChildren(side($('name').value || 'You', OB.rankOf(me?.r ?? 1000), 'left'), x, side(d.vs, tierOf(d.rank), 'right'));
+  };
+  // After a race: the rating counts up or down, the bar fills or drains, and the badge changes with the rank
+  let showing = 0, openAt = 0; // showing: goes up whenever the screen opens or closes, which stops an older animation
+  const closeAfter = () => { showing++; $('after').hidden = true; };
+  const after = d => {
+    const run = ++showing, to = d.r, from = to - d.delta, still = calm() || !d.delta, WAIT = 900, TIME = 1700, $n = $('afterNum');
+    let tier = OB.rankOf(from), last = from; openAt = Date.now() + 900;
+    const paint = v => {
+      const i = OB.rankOf(v), a = OB.RANKS[i].from, next = OB.RANKS[i + 1], part = next ? Math.max(0, Math.min(1, (v - a) / (next.from - a))) * 100 : 100;
+      $n.firstElementChild.textContent = Math.round(v); $('afterBar').lastElementChild.style.width = part + '%';
+      $('afterNext').textContent = next ? `${next.from - Math.round(v)} to ${next.name}` : 'Top rank';
+      return part;
+    };
+    const wear = (i, how) => {
+      const old = $('afterBadge').querySelector('img:not(.gone)'), now = badge(i);
+      if (old && how) { old.className = 'gone ' + how; setTimeout(() => old.remove(), 900); } else old?.remove();
+      now.className = how ? 'new ' + how : ''; $('afterBadge').append(now); $('afterRank').textContent = OB.RANKS[i].name; $('after').style.setProperty('--rank', RANK_ART[i][0]);
+    };
+    const change = i => {
+      const up = i > tier; tier = i; wear(i, up ? 'up' : 'down'); $('afterNote').textContent = up ? `Rank up! You reached ${OB.RANKS[i].name}` : `You dropped to ${OB.RANKS[i].name}`;
+      $('afterBar').firstElementChild.style.width = up ? 0 : '100%';
+      if (up) [523, 659, 784, 1047].forEach((f, k) => setTimeout(() => snd(f * 1.5, .3, 'triangle', .09), k * 80)); else { snd(150, .7, 'sawtooth', .12); snd(70, .8, 'sine', .3); }
+    };
+    $('after').className = d.won ? 'won' : 'lost'; $('afterTitle').textContent = d.won ? 'Victory' : 'Defeat'; $('afterNote').textContent = '';
+    $('afterInfo').textContent = `vs ${net.vs} ${d.forfeit ? 'by forfeit' : 'in ' + d.time + 's'}`;
+    $n.lastElementChild.textContent = (d.delta > 0 ? '+' : d.delta < 0 ? '−' : '±') + Math.abs(d.delta);
+    $('afterBadge').replaceChildren(); wear(tier); $('afterBar').firstElementChild.style.width = d.won ? 0 : paint(from) + '%'; paint(from);
+    $('after').hidden = false; $('after').focus({ preventScroll: true });
+    (d.won ? [392, 523, 659] : [330, 262, 196]).forEach((f, k) => later(() => snd(f, .4, 'triangle', .1), k * 150));
+    const t0 = performance.now(), step = now => {
+      if (run !== showing) return;
+      const t = still ? 1 : Math.max(0, Math.min(1, (now - t0 - WAIT) / TIME)), v = t === 1 ? to : from + (to - from) * (1 - (1 - t) ** 2), i = OB.rankOf(v);
+      if (i !== tier) change(i);
+      paint(v); $('after').classList.toggle('moving', t > 0 && t < 1);
+      if (Math.round(v) !== last) { last = Math.round(v); snd(d.won ? 500 + t * 500 : 420 - t * 220, .06, 'square', .025); }
+      if (t < 1) requestAnimationFrame(step); else $('after').classList.add('done');
+    };
+    step(t0);
+  };
+  $('afterMenu').onclick = closeAfter;
+  $('again').onclick = () => { closeAfter(); $('spark').click(); };
+  addEventListener('keydown', e => { if (e.code === 'Escape' && !$('after').hidden && Date.now() > openAt) closeAfter(); });
+
   const setMode = m => { stopRoll(); net.mode = m; net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' ? net.map : null); window.__orb.reset(); OB.music.sync(); };
 
   const net = OB.net = {
@@ -153,15 +211,16 @@
   socket.on('board', d => { fill('topRank', d.ranked); fill('topTime', d.time); $('mine').textContent = d.mine; });
   socket.on('count', n => $('count').textContent = 'Players online: ' + n);
   socket.on('race', d => {
-    search(false); net.map = d.map; setMode('spark'); net.frozen = true; msg(''); OB.resume(); roll(d.map);
-    [`vs ${d.vs} (${d.rank}). 3`, '2', '1'].forEach((text, i) => later(() => msg(text), OB.MAP_ROLL + i * 1000));
+    closeAfter(); search(false); net.map = d.map; net.vs = d.vs; setMode('spark'); net.frozen = true; msg(''); OB.resume(); roll(d.map); versus(d);
+    ['3', '2', '1'].forEach((text, i) => later(() => beat(text), OB.MAP_ROLL + i * 1000));
   });
-  socket.on('go', () => { net.frozen = false; msg('Go! Race to the orange line', 1500); });
+  socket.on('go', () => { net.frozen = false; stopRoll(); beat('GO!', 'Race to the orange line'); later(() => { $('cd').hidden = true; }, 1300); });
   socket.on('end', d => {
-    setMode('practice'); msg(''); OB.pause();
-    $('status').textContent = `${d.won ? 'You won' : 'You lost'} ${d.forfeit ? 'by forfeit' : 'in ' + d.time + 's'}. ${d.rank} ${d.r} (${d.delta > 0 ? '+' : ''}${d.delta}). Press Race to race again.`;
+    const text = `${d.won ? 'You won' : 'You lost'} ${d.forfeit ? 'by forfeit' : 'in ' + d.time + 's'}. ${d.rank} ${d.r} (${d.delta > 0 ? '+' : ''}${d.delta}). Press Race to race again.`;
+    if (net.mode !== 'spark') { if (net.mode === 'global') line(text); return; } // already left the race for something else
+    setMode('practice'); msg(''); OB.pause(); $('status').textContent = text; after(d);
   });
-  socket.on('disconnect', () => { if (window.__orb) { setMode('practice'); OB.pause(); } search(false); $('count').textContent = 'Players online: –'; view('home'); $('status').textContent = 'Lost the server connection.'; });
+  socket.on('disconnect', () => { closeAfter(); if (window.__orb) { setMode('practice'); OB.pause(); } search(false); $('count').textContent = 'Players online: –'; view('home'); $('status').textContent = 'Lost the server connection.'; });
   socket.on('fx', (id, events) => {
     const o = seen.get(id);
     if (!o || document.hidden || net.mode === 'practice') return;

@@ -84,7 +84,7 @@
     hold(e.pointerId, null);
     if (e.pointerId === aimId) { aimId = undefined; input.release('Mouse'); }
   });
-  $('tMenu').onclick = () => setPaused(true);
+  $('tMenu').onclick = $('menuBtn').onclick = () => setPaused(true);
   $('close').onclick = () => setPaused(false);
   addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
   const touch = () => { document.body.classList.add('touch'); $('say').placeholder = 'Tap to chat'; };

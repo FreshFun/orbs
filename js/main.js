@@ -7,19 +7,63 @@
     release(k) { if (this.keys.delete(k)) this.up.add(k); }
   };
   let paused = true, orb, fx;
+  // Keybinds. The game and the server only know the normal keys (the first item of each row), so a changed key is
+  // turned into the normal one right here, and nothing else has to know about it.
+  const KEYS = [['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['Space', 'Jump', 'Hold while falling: glide in Global'], ['ShiftLeft', 'Boost'], ['KeyE', 'Grapple'],
+    ['KeyW', 'Reel in', 'Also aims a boost up'], ['KeyS', 'Reel out', 'Hold on the ground: drift'], ['KeyR', 'Reset'], ['Enter', 'Chat in Global']];
+  const BANNED = /^(Escape|Control|Alt|Meta|OS|F\d|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|Pause|$)/; // the browser or Windows uses these
+  const keys = OB.keys = Object.fromEntries(KEYS.map(([k]) => [k, k])); // normal key -> the key the player chose
+  try {
+    const old = { ...keys, ...JSON.parse(localStorage.getItem('keys')) }, codes = KEYS.map(([k]) => old[k]);
+    if (new Set(codes).size === KEYS.length && codes.every(c => typeof c === 'string' && !BANNED.test(c))) for (const [k] of KEYS) keys[k] = old[k];
+  } catch {}
+  const normal = code => KEYS.find(([k]) => keys[k] === code)?.[0] || (code === 'ShiftRight' && keys.ShiftLeft === 'ShiftLeft' ? code : undefined); // either Shift boosts
+  let layout; // what is printed on this keyboard, if the browser can tell
+  const SIGNS = { ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`' };
+  const keyName = c => c === 'ShiftLeft' && keys.ShiftLeft === c ? 'Shift' : layout?.get(c)?.toUpperCase() || SIGNS[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  let waiting = null; // the normal key whose new key we are waiting for
+  const rows = new Map(KEYS.map(([k, label, hint]) => {
+    const row = document.createElement('div'), text = document.createElement('span'), b = document.createElement('button');
+    text.append(label); if (hint) { const s = document.createElement('small'); s.textContent = hint; text.append(s); }
+    b.onclick = () => { waiting = k; showKeys('Press the new key. Esc cancels.'); };
+    row.append(text, b); $('keys').append(row); return [k, { b, label }];
+  }));
+  const showKeys = (note = 'Click a key to change it.') => {
+    for (const [k, { b, label }] of rows) { b.textContent = k === waiting ? 'Press a key…' : keyName(keys[k]); b.className = k === waiting ? 'wait' : ''; b.setAttribute('aria-label', `${label}: ${b.textContent}`); }
+    $('keyNote').textContent = note;
+    if (!document.body.classList.contains('touch')) $('say').placeholder = `Press ${keyName(keys.Enter)} to chat`;
+  };
+  const cancelKey = () => { if (waiting) { waiting = null; showKeys(); } };
+  const saveKeys = () => { try { localStorage.setItem('keys', JSON.stringify(keys)); } catch {} };
+  addEventListener('keydown', e => {
+    if (!waiting) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+    if (e.code === 'Escape') return cancelKey();
+    if (BANNED.test(e.code)) return showKeys(`${e.key || 'That key'} can't be used. Press another key, or Esc to cancel.`);
+    const k = waiting, other = KEYS.find(([o]) => o !== k && keys[o] === e.code)?.[0], was = keys[k]; waiting = null;
+    if (other) keys[other] = was; // taken: the two swap, so nothing is left without a key
+    keys[k] = e.code; saveKeys();
+    showKeys(other ? `Saved. ${rows.get(other).label} is now ${keyName(was)}.` : 'Saved.');
+    addEventListener('keyup', u => u.preventDefault(), { once: true, capture: true }); // letting go of Space must not click the button again
+  }, true);
+  addEventListener('pointerdown', cancelKey, true);
+  $('keysReset').onclick = () => { for (const [k] of KEYS) keys[k] = k; saveKeys(); showKeys('Keys are back to normal.'); };
+  showKeys();
+  navigator.keyboard?.getLayoutMap?.().then(m => { layout = m; if (!waiting) showKeys(); }).catch(() => {});
   const setPaused = v => {
-    paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = $('board').hidden = true; $('home').hidden = false; } input.keys.clear(); held.clear(); $('close').hidden = !v || OB.net.mode === 'practice';
+    cancelKey(); paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = $('board').hidden = true; $('home').hidden = false; } input.keys.clear(); held.clear(); $('close').hidden = !v || OB.net.mode === 'practice';
     if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); OB.music.sync(); }
   };
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT') return;
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; // typing (the music slider isn't)
     // Esc opens the menu, and only closes it again during a Global or Race session
     if (e.code === 'Escape') { if (!paused || OB.net.mode !== 'practice') setPaused(!paused); return; }
     if (paused) return;
-    if (e.code === 'Space' || e.code.startsWith('Shift')) e.preventDefault();
-    input.press(e.code);
+    const k = normal(e.code); if (!k) return;
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault(); // so Tab, arrows and so on only play the game
+    input.press(k);
   });
-  addEventListener('keyup', e => input.release(e.code));
+  addEventListener('keyup', e => input.release(normal(e.code)));
   addEventListener('blur', () => input.keys.clear());
   // one finger aims and grapples while others hold buttons, so each pointer is tracked by id
   let aimId;
@@ -142,5 +186,7 @@
   $('settings').onclick = () => { $('opts').hidden = !$('opts').hidden; };
   $('shake').onclick = e => { fx.shakeOn = !fx.shakeOn; e.target.textContent = 'Screen shake: ' + (fx.shakeOn ? 'on' : 'off'); };
   $('mute').onclick = e => { fx.muted = !fx.muted; e.target.textContent = 'Sound: ' + (fx.muted ? 'off' : 'on'); OB.music.sync(); };
-  $('song').onclick = e => { fx.noMusic = !fx.noMusic; e.target.textContent = 'Music: ' + (fx.noMusic ? 'off' : 'on'); OB.music.sync(); };
+  const showVolume = () => { $('song').value = OB.music.volume; $('songNow').textContent = OB.music.volume || 'off'; };
+  $('song').oninput = e => { OB.music.setVolume(+e.target.value); showVolume(); };
+  showVolume();
 })();

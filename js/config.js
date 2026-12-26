@@ -9,10 +9,13 @@ window.OB = {
 };
 // Skins: put a square transparent PNG in img/ and add a line here. The first one is the default.
 // color is used for the speed trail; 'rainbow' cycles through every color in time with the RGB orb (30 frames x 80 ms).
+// glow: true puts a soft light of that color behind the orb and makes its trail glow.
 // Locks: `admin: true` is for the owner only. `need` unlocks the skin once the player's saved stat reaches n:
 // t = seconds played, w = races won, hooks = times hooked onto a wall, jumps = times jumped, peak = highest rating ever reached,
 // words = words said in Global chat, discord = 1 once they've opened the Discord invite (`link`) from the Orbs screen,
-// days = days played in a row, streak = races won in a row, secret = 1 once they've been to the secret spot (OB.level.secret).
+// days = days played in a row, streak = races won in a row, secret = 1 once they've been to the secret spot (OB.level.secret),
+// air = time spent flying through the air, in 1/60 s, still = seconds they have stayed still in Global without a break,
+// orbs = how many other orbs they've unlocked (Glass doesn't count, everyone has it).
 // An orb stays unlocked once earned, even if a streak ends or its rule here changes later.
 OB.SKINS = [
   { id: 'glass', name: 'Glass', img: 'img/glass.png', color: 0xaee4ff },
@@ -27,7 +30,12 @@ OB.SKINS = [
   { id: 'energy', name: 'Energy', img: 'img/energy.png', color: 0xffee55, need: { stat: 'words', n: 100, unit: ' words', text: 'Say 100 words in Global chat' } },
   { id: 'mystic', name: 'Mystic', img: 'img/mystic.png', color: 0xc85cff, need: { stat: 'secret', n: 1, text: 'Find the secret spot in Global' } },
   { id: 'rgb', name: 'RGB', img: 'img/rgb.webp', icon: 'img/rgb-icon.webp', frames: 30, ms: 80, color: 'rainbow', need: { stat: 'jumps', n: 10000, unit: ' jumps', text: 'Jump 10,000 times' } },
-  { id: 'hybrid', name: 'Hybrid', img: 'img/hybrid.webp', icon: 'img/hybrid-icon.webp', frames: 125, ms: 50, color: 0xa07bff, need: { stat: 'w', n: 50, unit: ' wins', text: 'Win 50 races' } }
+  { id: 'hybrid', name: 'Hybrid', img: 'img/hybrid.webp', icon: 'img/hybrid-icon.webp', frames: 125, ms: 50, color: 0xa07bff, need: { stat: 'w', n: 50, unit: ' wins', text: 'Win 50 races' } },
+  { id: 'tao', name: 'Tao Mandalas', img: 'img/tao.png', color: 0xffd23f, glow: true, need: { stat: 'streak', n: 10, unit: ' wins', text: 'Win 10 races in a row' } },
+  { id: 'prismatic', name: 'Prismatic', img: 'img/prismatic.png', color: 0xffb3c7, need: { stat: 'orbs', n: 8, unit: ' orbs', text: 'Unlock 8 other orbs' } },
+  { id: 'nebula', name: 'Nebula', img: 'img/nebula.png', color: 0xf53dff, need: { stat: 'air', n: 36000, per: 3600, unit: ' min', text: 'Spend 10 minutes in the air' } },
+  { id: 'cube', name: 'Cube', img: 'img/cube.png', icon: 'img/cube-icon.gif', frames: 13, ms: 90, color: 0xa8e000, need: { stat: 'still', n: 300, per: 60, unit: ' min', text: 'Stay completely still for 5 minutes in Global' } },
+  { id: 'bloodlust', name: 'Bloodlust', img: 'img/bloodlust.png', color: 0xff3347, need: { stat: 'days', n: 7, unit: ' days', text: 'Play 7 days in a row' } }
 ];
 // used by the server to decide, and by the menu to show it
 OB.unlocked = (skin, me) => !!me?.owner || (!skin.admin && !!me?.got?.includes(skin.id)) || (!skin.admin && (!skin.need || (me?.[skin.need.stat] || 0) >= skin.need.n));
@@ -37,5 +45,5 @@ OB.RANKS = [
   { name: 'Diamond', from: 1600 }, { name: 'Opal', from: 1750 }, { name: 'Grandmaster', from: 1900 }
 ];
 OB.rankOf = r => Math.max(0, OB.RANKS.filter(k => r >= k.from).length - 1); // index into OB.RANKS
-OB.MUSIC = .3; // how loud the Global song is, 0 to 1
+OB.MUSIC = .3; // how loud the Global song is with the music slider in the middle, 0 to .5
 OB.MAP_ROLL = 3500; // ms the Race map roll takes before the countdown (not ROLL: that is the rolling friction above)

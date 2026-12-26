@@ -30,14 +30,23 @@ OB.FX = class {
     if (this.shakeOn && !other) this.scene.cameras.main.shake(90, .001 + k * .003);
   }
   boost(p, x, y, other) { this.burst(p.x, p.y, 24, 0xffb36b, 4, -x * 1.5, -y * 1.5); if (other) return; this.punch = .5; this.sound(420, .25, 'sawtooth'); }
-  trailFor(trail, p, sp, color) {
+  trailFor(trail, p, sp, color, glow) {
     const g = this.g;
     trail.push({ x: p.x, y: p.y }); if (trail.length > 22) trail.shift();
-    trail.forEach((q, i) => { if (i && sp > 4) { const o = trail[i - 1]; if (Math.hypot(q.x - o.x, q.y - o.y) < 90) g.lineStyle(i * .9, color === 'rainbow' ? Phaser.Display.Color.HSVToRGB(this.scene.time.now / 2400 % 1, .9, 1).color : sp > 16 ? 0xffb36b : color, i / 60).lineBetween(o.x, o.y, q.x, q.y); } });
+    trail.forEach((q, i) => {
+      const o = trail[i - 1];
+      if (!o || sp <= 4 || Math.hypot(q.x - o.x, q.y - o.y) >= 90) return;
+      if (glow) { // many faint layers make a soft edge; it stops at the ball, which is see-through
+        if (Math.hypot(q.x - p.x, q.y - p.y) > OB.R * .8) for (let w = 3; w > .2; w -= .35) g.lineStyle(i * w, color, i / (w < .6 ? 90 : 520)).lineBetween(o.x, o.y, q.x, q.y);
+        return;
+      }
+      const c = color === 'rainbow' ? Phaser.Display.Color.HSVToRGB(this.scene.time.now / 2400 % 1, .9, 1).color : sp > 16 ? 0xffb36b : color;
+      g.lineStyle(i * .9, c, i / 60).lineBetween(o.x, o.y, q.x, q.y);
+    });
   }
   draw(orb, dt) {
     const g = this.g.clear(), p = orb.view || orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
-    this.k = k; this.trailFor(this.trail, p, sp, OB.skin.color);
+    this.k = k; this.trailFor(this.trail, p, sp, OB.skin.color, OB.skin.glow);
     this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
     for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }
     this.rings = this.rings.filter(r => (r.life -= .055 * k) > 0);
@@ -66,4 +75,10 @@ OB.skinOf = id => OB.SKINS.find(s => s.id === id) || OB.SKINS[0];
 OB.dress = (face, id, now) => {
   const s = OB.skinOf(id);
   face.setTexture(s.id, s.frames ? Math.floor(now / s.ms) % s.frames : undefined).setDisplaySize(OB.R * 2, OB.R * 2);
+  if (s.glow && !face.glow) { // a soft round light behind the ball
+    const T = face.scene.textures;
+    if (!T.exists('glow')) { const c = T.createCanvas('glow', 128, 128), g = c.context, r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.36)'); r.addColorStop(.5, 'rgba(255,255,255,.3)'); r.addColorStop(.75, 'rgba(255,255,255,.09)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); c.refresh(); }
+    face.glow = face.scene.add.image(0, 0, 'glow').setDisplaySize(OB.R * 3.6, OB.R * 3.6).setBlendMode('ADD'); face.parentContainer.addAt(face.glow, 0);
+  }
+  face.glow?.setVisible(!!s.glow).setTint(s.color);
 };

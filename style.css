@@ -6,7 +6,24 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 button{display:block;width:100%;margin-top:10px;padding:9px;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:9px;font:inherit;cursor:pointer}button:hover,button:focus-visible{border-color:var(--cy)}
 input{box-sizing:border-box;width:100%;margin-top:10px;padding:8px;background:var(--glass);border:1px solid var(--line);border-radius:9px;color:var(--ink);font:inherit}
 #status{white-space:pre-line;color:#7f9cc4;margin:16px 0 0}
-#chat{position:fixed;right:16px;bottom:16px;width:min(280px,45vw);padding:10px}#chat[hidden]{display:none}
+#chat{position:fixed;left:16px;top:16px;box-sizing:border-box;width:min(360px,45vw);padding:10px 12px;background:rgba(8,14,32,.6);border-color:transparent;transition:background .5s}#chat[hidden]{display:none}
+#log{max-height:180px;padding-top:8px;-webkit-mask:linear-gradient(transparent,#000 14px);mask:linear-gradient(transparent,#000 14px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(180,200,255,.35) transparent;font-size:15px;line-height:1.45;overflow-wrap:anywhere;text-shadow:0 1px 2px rgba(0,0,0,.8);transition:opacity .5s}
+#log div{padding:2px 0}#log b{font-weight:600}#log .note{color:#ffe08a}
+#say{margin-top:8px;padding:9px 12px;background:rgba(0,0,0,.35);transition:opacity .5s}#say:focus{outline:0;border-color:var(--cy)}
+/* nobody has chatted for a bit: the box fades, and later the messages too. Opening the chat brings them back */
+#chat.quiet:not(:focus-within){background:transparent;backdrop-filter:none}#chat.quiet:not(:focus-within) #say{opacity:.55}
+#chat.gone:not(:focus-within) #log{opacity:0}
+/* clicks go through the messages to the game, so you can still aim the hook there; while typing you can scroll them */
+#chat{pointer-events:none}#say,#chat:focus-within #log,body.touch #log{pointer-events:auto}
+#bubbles{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.talk{position:absolute;left:0;top:0;will-change:transform}
+.talk>div{position:absolute;bottom:0;left:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;width:max-content}
+.say{position:relative;box-sizing:border-box;max-width:250px;padding:7px 13px;border-radius:14px;background:#fff;color:#161c30;font-size:15px;line-height:1.35;text-align:center;overflow-wrap:anywhere;box-shadow:0 2px 8px rgba(0,0,0,.35);transform-origin:50% 100%;animation:say .2s cubic-bezier(.2,1.5,.5,1);transition:opacity .3s}
+.say:last-child::after{content:"";position:absolute;left:50%;top:100%;margin:-1px 0 0 -7px;border:7px solid transparent;border-top:8px solid #fff;border-bottom:0}
+.say.bye{opacity:0}@keyframes say{from{opacity:0;transform:scale(.5)}}
+.dots{display:flex;gap:5px;padding:12px 14px}.dots i{width:7px;height:7px;border-radius:50%;background:#7b859f;animation:dots 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dots{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.say,.dots i{animation:none}}
 #msg{position:fixed;top:22%;width:100%;text-align:center;font-size:28px;font-weight:300;pointer-events:none}
 .skew{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:14px;width:240px;max-width:90%;height:58px;margin:18px auto 0;border:0;background:none;color:#e6f2ff;font:500 16px Orbitron,sans-serif;letter-spacing:.32em;text-transform:uppercase;transition:transform .18s}
 .skew::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-18deg);background:linear-gradient(100deg,#0b2a54,#0b264b 50%,#0b2042);border-top:1px solid #3a6cab;border-bottom:1px solid #14305a;transition:box-shadow .18s,filter .18s}
@@ -59,7 +76,12 @@ h3{margin:0 0 10px;font:500 12px Orbitron,sans-serif;letter-spacing:.14em;text-t
 body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}input{user-select:text;-webkit-user-select:text}
 #game,#pad{touch-action:none}#hud{pointer-events:none}
 #menu button#close{position:absolute;top:30px;right:36px;width:44px;height:44px;margin:0;padding:0;z-index:1}#menu button#close[hidden]{display:none}
-.controls{flex-basis:100%;margin-top:8px;color:#9fb7da;line-height:1.9}.controls h3{margin:8px 0 0}.controls p{margin:6px 0}
+#keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:8px 28px;max-width:640px;margin:10px auto 16px}
+#keys div{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;line-height:1.35}#keys small{display:block;color:#7f9cc4}
+#menu #keys button{flex:none;min-width:104px;border-color:#2b5288;background:#0b1d3a;color:#e8f3ff}#menu #keys button.wait{border-color:#7cc8ff;color:#7cc8ff;box-shadow:0 0 18px rgba(59,155,255,.45)}
+#music{display:flex;align-items:center;gap:10px;box-sizing:border-box;padding:0 14px;min-height:34px;font-size:12px;background:var(--glass);border:1px solid var(--line);border-radius:9px}
+#music input{width:150px;height:20px;margin:0;padding:0;border:0;background:none;accent-color:#65baff;cursor:pointer}#music b{min-width:24px;font-weight:600;text-align:right}
+#opts #keysReset{margin:0 auto 10px}.controls{flex-basis:100%;min-width:0;margin-top:8px;color:#9fb7da;line-height:1.9}.controls h3{margin:8px 0 0}.controls p{margin:6px 0}
 .tc,body.touch .kb{display:none}body.touch .tc{display:block}
 #pad{display:none;position:fixed;inset:0;pointer-events:none}body.touch:has(#menu[hidden]) #pad{display:block}
 #pad button{pointer-events:auto;touch-action:none;margin:0;padding:0;width:56px;height:56px;border-radius:50%;font:500 18px Orbitron,sans-serif;background:rgba(20,50,100,.55);border-color:#3a6cab}
@@ -73,8 +95,8 @@ body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}input{
 #pad .top{right:calc(10px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));display:flex;gap:8px}
 #pad .top button{width:44px;height:44px}
 body.touch #hud{top:calc(8px + env(safe-area-inset-top,0px));bottom:auto;left:8px;width:120px;padding:6px 10px;font-size:12px}
-body.touch #chat{top:calc(60px + env(safe-area-inset-top,0px));bottom:auto;right:8px;width:min(230px,52vw);padding:6px}
-body.touch #log{max-height:66px;overflow:auto}body.touch input{font-size:16px}
+body.touch #chat{top:calc(60px + env(safe-area-inset-top,0px));left:auto;right:8px;width:min(250px,56vw);padding:6px 8px}
+body.touch #log{max-height:84px;font-size:13px}body.touch .say:not(.dots){max-width:190px;padding:5px 10px;font-size:13px}body.touch input{font-size:16px}
 @media (max-width:520px){#menu .skew{width:42vw;letter-spacing:.1em;font-size:11px}#menu nav{gap:12px}.tag{letter-spacing:.18em}}
 @media (max-width:520px),(max-height:500px){#menu main{padding:64px 16px 84px}}
 .emblem{display:block;width:96px;height:96px;margin:0 auto 24px;filter:drop-shadow(0 0 14px rgba(47,200,255,.7))}
@@ -88,7 +110,7 @@ body.touch #log{max-height:66px;overflow:auto}body.touch input{font-size:16px}
 .map canvas{display:block;width:160px;height:70px;margin-bottom:8px}
 .map.won{border-color:#7cc8ff;box-shadow:0 0 26px rgba(59,155,255,.7)}
 #menu .orb.locked{border-color:#1d3358;color:#8fa3c6}#menu .orb:disabled{cursor:not-allowed}#menu .orb.locked:enabled{border-color:#5865f2}
-.orb.locked img{filter:grayscale(.45) brightness(.55)}
+.orb img.glow{border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--glow) 45%,transparent) 50%,color-mix(in srgb,var(--glow) 20%,transparent));box-shadow:0 0 16px color-mix(in srgb,var(--glow) 55%,transparent)}.orb.locked img{filter:grayscale(.45) brightness(.55)}
 #menu .orb{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}.orb .bar{align-self:stretch}
 .orb.locked small{color:#b9c9e6;line-height:1.5}
 .orb .bar{margin:8px 0 0}.orb.locked .count{margin-top:4px;color:#7f9cc4}
@@ -102,5 +124,5 @@ body.touch #log{max-height:66px;overflow:auto}body.touch input{font-size:16px}
 #toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:90vw;box-sizing:border-box;padding:10px 18px;background:#0b2a54;color:#e8f3ff;pointer-events:none;animation:pop .25s ease-out}#toast[hidden]{display:none}
 #toast img{width:36px;height:36px}
 /* long pages scroll, so keep the bottom corner text from sitting on top of them */
-#menu:has(#opts:not([hidden])) :is(.ver,.corners b:nth-child(n+3)){display:none}
+#menu:has(:is(#opts,#board):not([hidden])) :is(.ver,.corners b:nth-child(n+3)){display:none}
 @media (max-width:900px){#menu:has(#home[hidden]) :is(.ver,.corners b:nth-child(n+3)){display:none}}

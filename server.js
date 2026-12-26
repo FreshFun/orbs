@@ -26,7 +26,7 @@ const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/or
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : f.endsWith('png') ? 'image/png' : f.endsWith('webp') ? 'image/webp' : f.endsWith('mp3') ? 'audio/mpeg' : 'text/html; charset=utf-8' });
+  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : f.endsWith('png') ? 'image/png' : f.endsWith('webp') ? 'image/webp' : f.endsWith('gif') ? 'image/gif' : f.endsWith('mp3') ? 'audio/mpeg' : 'text/html; charset=utf-8' });
   fs.createReadStream(`${__dirname}/${f}`).pipe(res);
 });
 const io = new Server(server, { maxHttpBufferSize: 4096 });
@@ -105,7 +105,11 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => {
 const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
 const dayNow = (tz = 0) => Math.floor((Date.now() - tz * 60000) / 86400000); // tz: minutes behind UTC, so days change at the player's midnight
-const stats = prof => ({ owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) });
+const stats = prof => {
+  const me = { owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, still: prof?.still || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
+  me.orbs = OB.SKINS.filter(k => k.need && k.need.stat !== 'orbs' && OB.unlocked(k, me)).length; // earned orbs, for the one that needs a collection
+  return me;
+};
 const DEFAULT = OB.SKINS[0].id;
 const allowed = (id, me) => { const k = OB.SKINS.find(k => k.id === id); return k && OB.unlocked(k, me) ? k.id : DEFAULT; };
 const openSkins = me => OB.SKINS.filter(k => OB.unlocked(k, me)).map(k => k.id);
@@ -147,6 +151,8 @@ const list = a => Array.isArray(a) && a.length < 12;
 
 function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[races.get(room).map]); p.q.length = 0; p.ev = []; }
 function leave(p) {
+  if (p.still) p.prof.still = p.still = 0;
+  p.spot = null;
   queue.delete(p);
   const race = races.get(p.room);
   if (race) return finish(race, race.players.find(o => o !== p), false);
@@ -186,7 +192,7 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
+  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, spot: null, still: 0, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
@@ -262,6 +268,7 @@ setInterval(() => {
     const prof = p.prof, today = dayNow(p.tz);
     if (today > (prof.day || 0)) { prof.days = today === prof.day + 1 ? prof.days + 1 : 1; prof.day = today; }
   }
+  for (const p of players) if (p.room === 'global' && p.orb.ground) p.prof.still = ++p.still; // seconds without moving
   if (++ticks % 30 === 0) save();
   // tell players about orbs they just unlocked, and take off any they no longer have (the owner name moved)
   for (const p of players) if (p.prof) {
@@ -296,6 +303,9 @@ setInterval(() => {
         p.orb.step(OB.toInput(m), p.fx);
         if (p.orb.hook?.t === 1) p.prof.hooks = (p.prof.hooks || 0) + 1; // t is 1 only on the tick it grabs a wall
         if (p.orb.jumped) p.prof.jumps = (p.prof.jumps || 0) + 1;
+        const at = p.orb.body.position, v = p.orb.body.velocity;
+        if (!p.orb.ground && (!p.orb.hook || Math.hypot(v.x, v.y) > 3)) p.prof.air = (p.prof.air || 0) + 1; // hanging on a rope without swinging doesn't count
+        if (p.room === 'global' && (!p.spot || Math.hypot(at.x - p.spot.x, at.y - p.spot.y) > 1)) { p.spot = { x: at.x, y: at.y }; if (p.still) p.prof.still = p.still = 0; } // moved: start over
         if (p.room === 'global' && !p.prof.secret && OB.within(OB.level.secret, p.orb.body.position)) p.prof.secret = 1;
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);
       }

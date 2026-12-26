@@ -8,7 +8,7 @@
   const pic = (src, className, alt) => Object.assign(new Image(), { src, className, alt });
   let sent; // the controls sent for the current tick
   const silent = { sound() {}, burst() {}, impact() {}, boost() {} };
-  const hist = new Map(), seen = new Map(), bubbles = new Map(), socket = window.io ? io() : null;
+  const hist = new Map(), seen = new Map(), talks = new Map(), socket = window.io ? io() : null;
   const token = get('token') || crypto.getRandomValues(new Uint32Array(4)).join('-');
   put('token', token); $('name').value = get('name') || '';
   const wear = () => {
@@ -17,7 +17,7 @@
       const b = document.createElement('button'), img = new Image(), label = document.createElement('small'), open = OB.unlocked(s, me);
       const link = !open && s.need?.link; // unlocked by opening a link, so it stays clickable
       b.className = open ? 'orb' : 'orb locked'; b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
-      img.src = s.icon || s.img; img.alt = ''; label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
+      img.src = s.icon || s.img; img.alt = ''; if (s.glow) { img.className = 'glow'; img.style.setProperty('--glow', '#' + s.color.toString(16).padStart(6, '0')); } label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
       b.append(img, s.name, label);
       if (!open && s.need?.n > 1) { // how far along they are
         const { stat, n, from = 0, per = 1, unit } = s.need, v = Math.max(from, me?.[stat] || 0), bar = document.createElement('div'), fill = document.createElement('i'), count = document.createElement('small');
@@ -80,7 +80,7 @@
     later(() => { strip.children[stop].classList.add('won'); $('rollTitle').textContent = OB.tracks[chosen].name; }, OB.MAP_ROLL - 900);
     later(() => { $('roll').hidden = true; }, OB.MAP_ROLL);
   };
-  const setMode = m => { stopRoll(); net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark' ? net.map : null); window.__orb.reset(); OB.music.sync(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' ? net.map : null); window.__orb.reset(); OB.music.sync(); };
 
   const net = OB.net = {
     mode: 'practice', frozen: false, off: { x: 0, y: 0 },
@@ -91,7 +91,7 @@
     },
     after(orb) { if (this.mode !== 'practice') hist.set(seq, { input: sent, orb: orb.save() }); },
     draw(scene) {
-      stage = scene;
+      if (socket && stage !== scene) { stage = scene; scene.game.events.on('postrender', place); }
       layer ||= scene.add.graphics().setDepth(6); layer.clear();
       if (this.mode === 'spark') layer.lineStyle(4, 0xffb36b, .8).lineBetween(OB.tracks[this.map].finish, 30, OB.tracks[this.map].finish, 1200);
       const live = new Set();
@@ -101,7 +101,7 @@
         let o = seen.get(id);
         if (!o) {
           const face = scene.add.image(0, 0, s);
-          seen.set(id, o = { x, y, face, ball: scene.add.container(x, y, [face]).setDepth(6.5), squash: { a: 0, n: 0 }, trail: [], label: scene.add.text(x, y, name, { fontSize: '12px', color: '#e8edff' }).setOrigin(.5).setDepth(8) });
+          seen.set(id, o = { x, y, face, ball: scene.add.container(x, y, [face]).setDepth(6.5), squash: { a: 0, n: 0 }, trail: [], label: scene.add.text(x, y, name, { fontFamily: 'Sora, sans-serif', fontStyle: '600', fontSize: '14px', color: '#ffffff', stroke: '#0c1020', strokeThickness: 4 }).setResolution(2).setOrigin(.5).setDepth(8) });
         }
         o.x += (x - o.x) * .35; o.y += (y - o.y) * .35; // interpolate between snapshots
         o.label.setPosition(o.x, o.y - 36);
@@ -115,7 +115,7 @@
         OB.dress(o.face, s, scene.time.now);
         o.roll = (o.roll ?? angle) + (angle - (o.roll ?? angle)) * .35;
         OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll);
-        scene.fx.trailFor(o.trail, o, Math.hypot(vx, vy), OB.skinOf(s).color);
+        scene.fx.trailFor(o.trail, o, Math.hypot(vx, vy), OB.skinOf(s).color, OB.skinOf(s).glow);
         o.squash.n *= Math.pow(.82, scene.fx.k);
         if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }
@@ -124,17 +124,6 @@
         const q = scene.orb.view || scene.orb.body.position;
         selfTag ||= scene.add.image(0, 0, 'ownerTag').setDisplaySize(80, 20).setDepth(8);
         selfTag.setPosition(q.x, q.y - 38);
-      }
-      // speech bubbles follow whoever said them
-      for (const [id, b] of bubbles) {
-        if (Date.now() > b.until) { b.text?.destroy(); bubbles.delete(id); continue; }
-        b.text ||= scene.add.text(0, 0, b.said, { fontSize: '14px', color: '#e8f3ff', backgroundColor: '#0b2a54', align: 'center', padding: { x: 8, y: 5 }, wordWrap: { width: 200, useAdvancedWrap: true } }).setOrigin(.5, 1).setDepth(9).setResolution(2);
-        const mine = id === socket.id, o = mine ? scene.orb.view || scene.orb.body.position : seen.get(id);
-        b.text.setVisible(!!o);
-        if (b.typing) b.text.setText('• • •'.slice(0, 1 + 2 * (Math.floor(Date.now() / 300) % 3)).padEnd(5));
-        const t = Math.min(1, (Date.now() - b.born) / 220) - 1; // pop in with a little overshoot
-        b.text.setScale(1 + 2.7 * t * t * t + 1.7 * t * t);
-        if (o) b.text.setPosition(o.x, o.y - (mine && !owner ? 32 : 50));
       }
     }
   };
@@ -198,18 +187,55 @@
     if (orb.prev) { orb.prev.x += cx; orb.prev.y += cy; }
     if (Math.hypot(cx, cy) < 80) { net.off.x -= cx; net.off.y -= cy; } // ease small corrections in on screen
   });
-  const drop = id => { bubbles.get(id)?.text?.destroy(); bubbles.delete(id); };
-  const bubble = (id, data) => { drop(id); bubbles.set(id, { born: Date.now(), ...data }); };
-  // "• • •" while someone is typing
-  const dots = (id, on) => {
-    if (!on) { if (bubbles.get(id)?.typing) drop(id); return; }
-    if (!bubbles.get(id)?.typing) bubble(id, { typing: true, said: '•' });
-    bubbles.get(id).until = Date.now() + 3000;
+  // Chat bubbles stack above the head of whoever is talking: the newest is at the bottom and pushes the others up.
+  const KEEP = 3, STAY = 15000; // most bubbles per player, and ms each one stays
+  const talk = id => {
+    let t = talks.get(id);
+    if (!t) { const box = document.createElement('div'); box.className = 'talk'; box.append(document.createElement('div')); $('bubbles').append(box); talks.set(id, t = { box, stack: box.firstChild, list: [], dots: null, until: 0 }); }
+    return t;
   };
-  const line = (text, boss) => {
-    const d = document.createElement('div'); d.className = 'pop';
-    if (boss) { d.append(pic('img/owner.png', 'owner', 'Owner')); }
-    d.append(text); $('log').append(d); while ($('log').children.length > 8) $('log').firstChild.remove();
+  const push = (t, el) => { // the older bubbles slide up to make room
+    const was = [...t.stack.children]; t.stack.append(el); if (stage) place(); // in the right spot from the first moment
+    const by = el.offsetHeight + 5;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) for (const b of was) b.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+  };
+  const bubble = (id, text) => {
+    dots(id, false);
+    const t = talk(id), el = document.createElement('div'); el.className = 'say'; el.textContent = text;
+    push(t, el); t.list.push({ el, until: Date.now() + STAY });
+    if (t.list.length > KEEP) t.list.shift().el.remove();
+  };
+  // three bouncing dots while someone is typing
+  const dots = (id, on) => {
+    if (!on) { const t = talks.get(id); if (t) { t.dots?.remove(); t.dots = null; } return; }
+    const t = talk(id); t.until = Date.now() + 3000;
+    if (!t.dots) { t.dots = document.createElement('div'); t.dots.className = 'say dots'; t.dots.append(...[1, 2, 3].map(() => document.createElement('i'))); push(t, t.dots); }
+  };
+  // after each frame, put the bubbles where their players are on screen
+  const place = () => {
+    const now = Date.now(), cam = stage.cameras.main;
+    for (const [id, t] of talks) {
+      if (t.dots && now > t.until) dots(id, false);
+      while (t.list[0]?.until < now) { const { el } = t.list.shift(); el.classList.add('bye'); setTimeout(() => el.remove(), 300); }
+      if (!t.stack.children.length) { t.box.remove(); talks.delete(id); continue; }
+      const mine = id === socket.id, o = mine ? stage.orb.view || stage.orb.body.position : seen.get(id);
+      t.box.hidden = !o; if (!o) continue;
+      const up = mine && !owner ? 34 : 56; // above the ball, or above the name when there is one
+      t.box.style.transform = `translate(${((o.x - cam.worldView.x) * cam.zoom).toFixed(1)}px,${((o.y - up - cam.worldView.y) * cam.zoom).toFixed(1)}px)`;
+    }
+  };
+  // every player gets their own name color, the same one for everybody
+  const NAMES = ['#ff7b72', '#5cc8ff', '#5ee08a', '#c79bff', '#ffb066', '#ffe066', '#ff9ad5', '#7ff0e0'];
+  const tint = name => NAMES[[...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % NAMES.length];
+  let fade = [];
+  const wake = () => { fade.forEach(clearTimeout); $('chat').classList.remove('quiet', 'gone'); fade = [setTimeout(() => $('chat').classList.add('quiet'), 8000), setTimeout(() => $('chat').classList.add('gone'), 40000)]; };
+  const line = (text, name, boss) => {
+    const d = document.createElement('div'), log = $('log'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 30; d.className = name ? 'pop' : 'pop note';
+    if (boss) d.append(pic('img/owner.png', 'owner', 'Owner'));
+    if (name) { const b = document.createElement('b'); b.textContent = name + ': '; b.style.color = tint(name); d.append(b); }
+    d.append(text); log.append(d); while (log.children.length > 60) log.firstChild.remove();
+    if (low) log.scrollTop = log.scrollHeight; // don't jump down while someone is reading older messages
+    wake();
   };
   socket.on('connect', () => socket.emit('who', token)); // coming back: fetch saved progress
   socket.on('you', v => {
@@ -223,12 +249,11 @@
     $('toast').replaceChildren(...got.map(s => pic(s.icon || s.img, '', '')), `${got.map(s => s.name).join(' and ')} unlocked! Open Orbs to equip.`);
     $('toast').hidden = false; clearTimeout(toastEnd); toastEnd = setTimeout(() => { $('toast').hidden = true; }, 6000);
   });
-  socket.on('notice', line);
+  socket.on('notice', t => line(t));
   socket.on('typing', ({ id, on }) => { if (net.mode === 'global') dots(id, on); });
   socket.on('chat', ({ id, name, text, owner: boss }) => {
     if (net.mode !== 'global') return;
-    bubble(id, { said: text, until: Date.now() + 4000 + text.length * 40 });
-    line(`${name}: ${text}`, boss);
+    bubble(id, text); line(text, name, boss);
   });
   const typing = on => {
     if (net.mode !== 'global') return;
@@ -238,6 +263,14 @@
   };
   $('say').oninput = e => typing(!!e.target.value && !e.target.value.startsWith('/'));
   $('say').onblur = () => typing(false);
-  $('say').onkeydown = e => { if (e.key === 'Enter') { socket.emit('chat', e.target.value); e.target.value = ''; e.target.blur(); } };
-  addEventListener('keydown', e => { if (e.code === 'Enter' && net.mode === 'global' && e.target.tagName !== 'INPUT') { e.preventDefault(); OB.input.keys.clear(); $('say').focus(); } });
+  let next = 0; // the server ignores messages sent within 0.6 s of each other, so quick ones wait their turn
+  $('say').onkeydown = e => {
+    if (e.key === 'Escape') return e.target.blur();
+    if (e.key !== 'Enter' || e.isComposing) return;
+    const text = e.target.value.trim(), now = Date.now();
+    if (text) { if (next - now > 2000) return; next = Math.max(next, now); setTimeout(() => socket.emit('chat', text), next - now); next += 700; }
+    e.target.value = ''; e.target.blur();
+  };
+  $('say').onfocus = wake; document.fonts?.load('600 14px Sora'); // names above heads are drawn on the canvas, so have the font ready
+  addEventListener('keydown', e => { if (e.code === OB.keys.Enter && net.mode === 'global' && $('menu').hidden && e.target.tagName !== 'INPUT') { e.preventDefault(); OB.input.keys.clear(); $('say').focus(); } });
 })();

@@ -192,16 +192,26 @@ function finish(race, winner, crossed) {
 }
 // Time trials: a player alone on a race map. The clock counts the steps of their own controls, starting with the first.
 const REC = 4, LONGEST = 18000; // a ghost holds the position every 4 steps; runs over 5 minutes are not kept
-const newRun = (map, id) => ({ map, id, n: 0, at: 0, path: [], x: 0, y: 0, done: false });
+const newRun = (map, id) => ({ map, id, n: 0, at: 0, path: [], x: 0, y: 0, hooks: [], hook: null, drifts: [], drift: 0, events: [], done: false });
+const worn = (x, key) => x.skin || x.tt[key][1]; // the orb a player has on now, the same on every map (older saves only know the one from the run)
 const times = key => Object.entries(db).filter(([, x]) => x.name && x.tt?.[key]).sort(([, a], [, b]) => a.tt[key][0] - b.tt[key][0]);
 const record = (T, at) => { const x = Math.round(at.x), y = Math.round(at.y); T.path.push(x - T.x, y - T.y); T.x = x; T.y = y; }; // each entry is the change since the one before
+// what else a run shows, each with the step it happened on. hooks: [from, x, y, to, ...], drifts: [from, to, ...],
+// events: hard landings [step, 0, x, y, nx, ny, speed] and boosts [step, 1, x, y, dx, dy]
+const extras = (T, orb, events, over) => {
+  const h = orb.hook;
+  if (T.hook && (over || !h || h.t === 1)) { T.hooks.push(...T.hook, T.n); T.hook = null; }
+  if (h?.t === 1 && !over) T.hook = [T.n, Math.round(h.x), Math.round(h.y)];
+  if (T.drift && (over || !orb.drifting)) { T.drifts.push(T.drift, T.n); T.drift = 0; } else if (orb.drifting && !over) T.drift ||= T.n;
+  for (const [kind, x, y, ...rest] of events) if (kind !== 'burst') T.events.push([T.n, kind === 'boost' ? 1 : 0, Math.round(x), Math.round(y), ...rest]);
+};
 function endTrial(p, steps) {
   const T = p.trial, key = OB.tracks[T.map].name, wall = (Date.now() - T.at) / 1000; T.done = true;
   // steps are exact, but someone playing in slow motion gets real time instead
   const time = Math.round((wall > steps / 60 + 1 ? wall : steps / 60) * 1000) / 1000, old = p.prof.tt?.[key]?.[0] ?? null, best = T.n <= LONGEST && (old === null || time < old);
   if (best) {
-    record(T, p.orb.body.position); (p.prof.tt ||= {})[key] = [time, p.skin];
-    const k = `${key}:${p.id}`; ghosts.set(k, JSON.stringify(T.path)); unsaved.add(k); save();
+    record(T, p.orb.body.position); extras(T, p.orb, [], true); (p.prof.tt ||= {})[key] = [time, p.skin];
+    const k = `${key}:${p.id}`; ghosts.set(k, JSON.stringify({ p: T.path, h: T.hooks, d: T.drifts, e: T.events })); unsaved.add(k); save();
   }
   const all = times(key);
   p.s.emit('trialend', { id: T.id, time, old, best, place: all.findIndex(([, x]) => x === p.prof) + 1, total: all.length });
@@ -236,7 +246,7 @@ io.on('connection', s => {
     if (prof) {
       const me = stats(prof);
       if (p.prof !== prof) p.open = openSkins(me);
-      p.prof = prof; p.id = sha(d.token); p.skin = allowed(d.skin, me);
+      p.prof = prof; p.id = sha(d.token); prof.skin = p.skin = allowed(d.skin, me);
       s.emit('you', me);
     }
     if (typeof reply === 'function') reply({ name: prof?.name, error });
@@ -263,7 +273,7 @@ io.on('connection', s => {
     if (!isMap(map) || typeof reply !== 'function') return;
     if (p.ready) await p.ready;
     const key = OB.tracks[map].name, all = times(key), place = all.findIndex(([, x]) => x === p.prof) + 1;
-    const row = ([, x]) => [x.name, ...x.tt[key], isOwner(x), x === p.prof];
+    const row = ([, x]) => [x.name, x.tt[key][0], worn(x, key), isOwner(x), x === p.prof];
     reply({ total: all.length, place, mine: place ? row(all[place - 1]) : null, rows: all.slice(0, 50).map(row) });
   });
   // start a time trial against up to 10 recorded runs
@@ -273,7 +283,7 @@ io.on('connection', s => {
     const runs = await findGhosts(pick.map(([id]) => `${key}:${id}`));
     if (!players.has(p)) return;
     leave(p); p.trial = newRun(d.map, d.id); enter(p, `trial:${s.id}`);
-    reply({ map: d.map, best: p.prof.tt?.[key]?.[0] ?? null, ghosts: pick.map(([, x], i) => ({ name: x.name, time: x.tt[key][0], skin: x.tt[key][1], me: x === p.prof, path: runs[i] })) });
+    reply({ map: d.map, best: p.prof.tt?.[key]?.[0] ?? null, ghosts: pick.map(([, x], i) => ({ name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, path: runs[i] })) });
   });
   s.on('again', id => { if (p.trial) { p.trial = newRun(p.trial.map, id); p.q.length = 0; p.orb.reset(); } });
   s.on('in', m => { if (p.room && m && list(m.k) && list(m.p) && list(m.r) && list(m.a) && p.q.length < 30) p.q.push(m); });
@@ -322,7 +332,7 @@ setInterval(() => {
   // tell players about orbs they just unlocked, and take off any they no longer have (the owner name moved)
   for (const p of players) if (p.prof) {
     const me = stats(p.prof), open = openSkins(me), fresh = open.filter(id => !p.open.includes(id));
-    p.skin = allowed(p.skin, me);
+    const skin = allowed(p.skin, me); if (skin !== p.skin) p.prof.skin = p.skin = skin;
     if (!me.owner) for (const k of OB.SKINS) if (k.need && open.includes(k.id) && !me.got.includes(k.id)) (p.prof.got ||= []).push(k.id);
     if (fresh.length || open.length !== p.open.length) p.s.emit('you', me);
     if (fresh.length && !me.owner) { save(); p.s.emit('unlock', fresh); }
@@ -348,7 +358,7 @@ setInterval(() => {
       const race = races.get(p.room);
       if ((race && !race.go) || p.trial?.done) { p.q.length = 0; continue; }
       while (p.room && !p.trial?.done && p.credit >= 1 && p.q.length) {
-        const m = p.q.shift(), was = p.orb.body.position.x; p.credit--; p.n = m.n;
+        const m = p.q.shift(), was = p.orb.body.position.x, before = p.ev.length; p.credit--; p.n = m.n;
         p.orb.step(OB.toInput(m), p.fx);
         if (p.orb.hook?.t === 1) p.prof.hooks = (p.prof.hooks || 0) + 1; // t is 1 only on the tick it grabs a wall
         if (p.orb.jumped) p.prof.jumps = (p.prof.jumps || 0) + 1;
@@ -358,7 +368,7 @@ setInterval(() => {
         const T = p.trial, end = T && (FINISH || OB.tracks[T.map].finish);
         if (T) {
           T.at ||= Date.now(); T.n++;
-          if (T.n % REC === 1 && T.n <= LONGEST) record(T, at);
+          if (T.n <= LONGEST) { if (T.n % REC === 1) record(T, at); extras(T, p.orb, p.ev.slice(before)); }
           if (at.x > end) endTrial(p, T.n - 1 + Math.max(0, Math.min(1, (end - was) / (at.x - was)))); // to the exact moment they crossed the line
         }
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);

@@ -8,6 +8,7 @@
   const gap = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + fmt(Math.abs(d)), nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   let map = Math.min(OB.tracks.length - 1, Math.max(0, Math.floor(+get('trialMap')) || 0)), board = null, picked = new Set(), runNo = 0;
+  let ghostly = get('ghosts') !== 'off'; // Ghost orbs: on = see-through, off = the others look real, with trails, effects and hooks
   let run = null; // the trial being played: its ghosts, your best time, whether the start countdown is still going
 
   // ---- the screen where you pick a map and who to race
@@ -42,11 +43,15 @@
   $('pickNear').onclick = () => { const t = board.mine[1]; picked = new Set([...board.rows].sort((a, b) => Math.abs(a[1] - t) - Math.abs(b[1] - t)).slice(0, MOST).map(q => q[0])); draw(); };
   $('pickNone').onclick = () => { picked.clear(); draw(); };
 
+  const showGhostly = () => { $('ghostMode').textContent = `Ghost orbs: ${ghostly ? 'on' : 'off'}`; $('ghostNote').textContent = ghostly ? 'The others are see-through.' : 'The others look real, with trails, effects and hooks.'; };
+  $('ghostMode').onclick = () => { ghostly = !ghostly; put('ghosts', ghostly ? 'on' : 'off'); showGhostly(); };
+  showGhostly();
+
   // ---- a run
   const ask = quick => U.hello(() => socket.emit('trial', { map, names: [...picked], id: ++runNo }, d => {
     if (!run && $('trials').hidden) { if (net.mode === 'practice') socket.emit('leave'); return; } // went somewhere else in the meantime
-    // recordings are lists of changes: x, y, then how far x and y moved, and so on
-    const ghosts = d.ghosts.map(g => { let x = 0, y = 0; const c = g.path ? JSON.parse(g.path) : [], path = []; for (let i = 0; i < c.length; i += 2) path.push([x += c[i], y += c[i + 1]]); return { ...g, path }; });
+    // a recording's positions are changes: x, y, then how far x and y moved, and so on. The first recordings had nothing else in them
+    const ghosts = d.ghosts.map(g => { let x = 0, y = 0; const r = g.path ? JSON.parse(g.path) : [], c = r.p || r, path = []; for (let i = 0; i < c.length; i += 2) path.push([x += c[i], y += c[i + 1]]); return { ...g, path, hooks: r.h || [], drifts: r.d || [], events: r.e || [], trail: [], next: 0, squash: { a: 0, n: 0 } }; });
     clear(); run = { ghosts, best: d.best, id: runNo };
     U.closeAfter(); U.search(false); net.map = d.map; U.setMode('trial'); OB.resume(); count(quick);
   }), error => { $('trialNote').textContent = error; if (run) run.counting = false; });
@@ -54,6 +59,7 @@
   const count = quick => {
     const orb = window.__orb, scene = orb.scene.scene.scene, beats = quick ? ['1'] : ['3', '2', '1'], gapMs = quick ? 650 : 1000;
     U.stopRoll(); U.forget(); $('versus').replaceChildren(); $('done').hidden = true;
+    run.ghosts.forEach(g => { g.trail.length = g.next = g.squash.n = 0; });
     net.frozen = true; run.counting = true; run.ticks = 0; run.end = null; orb.reset(); orb.prev = null; scene.fx.trail.length = 0; scene.focus = { ...orb.level.spawn };
     beats.forEach((b, i) => U.later(() => U.beat(b), i * gapMs));
     U.later(() => { net.frozen = false; run.counting = false; U.beat('GO!', quick ? '' : 'Race to the orange line'); U.later(() => { $('cd').hidden = true; }, quick ? 700 : 1300); }, beats.length * gapMs);
@@ -63,7 +69,22 @@
     if (run.fresh) { if (picked.size < MOST) picked.add($('name').value); run.counting = true; return ask(true); } // you have a new best run, so fetch it
     run.id = ++runNo; run.over = false; socket.emit('again', run.id); count(true);
   };
-  const clear = () => { run?.ghosts.forEach(g => { g.ball?.destroy(); g.label?.destroy(); }); run = null; };
+  let ropes;
+  const clear = () => { ropes?.clear(); run?.ghosts.forEach(g => { g.ball?.destroy(); g.label?.destroy(); }); run = null; };
+
+  // which span of a flat list [from, ..., to, from, ..., to] a step falls in, as the index of its start, or -1
+  const during = (list, size, step) => { for (let i = 0; i < list.length; i += size) if (step >= list[i] && step < list[i + size - 1]) return i; return -1; };
+  // everything a real player's ball shows: trail, drift sparks, boosts, hard landings and the hook
+  const real = (g, scene, x, y, sp, now) => {
+    const fx = scene.fx, s = OB.skinOf(g.skin); fx.trailFor(g.trail, { x, y }, sp, s.color, s.glow); g.squash.n *= Math.pow(.82, fx.k);
+    while (g.events[g.next]?.[0] <= now) {
+      const [step, boost, ex, ey, a, b, speed] = g.events[g.next++];
+      if (now - step < 12) boost ? fx.boost({ x: ex, y: ey }, a, b, g) : fx.impact(ex, ey, a, b, speed, g); // giving it a ball keeps sound and shaking off
+    }
+    if (sp && during(g.drifts, 2, now) >= 0 && Math.random() < .5 * fx.k) fx.burst(x, y + OB.R, 1, 0xffb36b, 3);
+    const h = during(g.hooks, 4, now);
+    if (h >= 0) { const t = Math.min(1, (now - g.hooks[h] + 1) / 5), hx = g.hooks[h + 1], hy = g.hooks[h + 2], tx = x + (hx - x) * t, ty = y + (hy - y) * t; ropes.lineStyle(5, 0x6fe7ff, .2).lineBetween(x, y, tx, ty).lineStyle(1.5, 0xffffff, .9).lineBetween(x, y, tx, ty).fillStyle(0xffffff).fillCircle(hx, hy, 4); }
+  };
 
   net.trial = {
     // each step of the game: false stops the ball
@@ -77,19 +98,22 @@
     draw(scene) {
       if (!run || net.mode !== 'trial') return;
       const now = run.ticks ? run.ticks - (net.frozen ? 0 : 1 - Math.min(1, scene.acc / (1000 / 60))) : 0, me = scene.orb.body.position.x, names = []; let ahead = 0;
+      (ropes ||= scene.add.graphics().setDepth(6)).clear();
       for (const g of run.ghosts) {
         const last = g.path.length - 1, at = Math.max(0, Math.min(last, (now - 1) / REC)), i = Math.floor(at), p = g.path[i], q = g.path[Math.min(last, i + 1)], home = now / 60 >= g.time;
         g.x = home ? 1e9 - g.time : p ? p[0] : 0;
         if (run.end !== null ? g.time < run.end : home || g.x > me) ahead++;
         if (!p) continue; // its recording could not be loaded
         if (!g.ball) {
-          g.face = scene.add.image(0, 0, OB.skinOf(g.skin).id); g.ball = scene.add.container(p[0], p[1], [g.face]).setDepth(5.5); g.squash = { a: 0, n: 0 };
-          g.label = scene.add.text(0, 0, g.me ? 'Your best' : g.name, { fontFamily: 'Sora, sans-serif', fontStyle: '600', fontSize: '13px', color: '#cfe0ff', stroke: '#0c1020', strokeThickness: 4 }).setResolution(2).setOrigin(.5).setDepth(5.5);
+          g.face = scene.add.image(0, 0, OB.skinOf(g.skin).id); g.ball = scene.add.container(p[0], p[1], [g.face]);
+          g.label = scene.add.text(0, 0, g.me ? 'Your best' : g.name, { fontFamily: 'Sora, sans-serif', fontStyle: '600', fontSize: '13px', color: '#cfe0ff', stroke: '#0c1020', strokeThickness: 4 }).setResolution(2).setOrigin(.5);
         }
         const jump = Math.hypot(q[0] - p[0], q[1] - p[1]) > 160, k = jump ? 0 : at - i, x = p[0] + (q[0] - p[0]) * k, y = p[1] + (q[1] - p[1]) * k; // a jump is a fall in a pit: don't slide back
+        if (!ghostly) real(g, scene, x, y, jump || net.frozen || at === last ? 0 : Math.hypot(q[0] - p[0], q[1] - p[1]) / REC, now);
         OB.dress(g.face, g.skin, scene.time.now); OB.deform(g.ball, g.face, x, y, jump ? 0 : (q[0] - p[0]) / REC, jump ? 0 : (q[1] - p[1]) / REC, g.squash, x / OB.R);
         let high = y - 34; while (names.some(n => Math.abs(n[0] - x) < 80 && Math.abs(n[1] - high) < 15)) high -= 16; // bunched up: stack the names
-        names.push([x, high]); g.ball.setAlpha(home ? .15 : .5); g.label.setPosition(x, high).setAlpha(now < 20 ? 0 : home ? .2 : .75); // they all start on the same spot, so names wait
+        names.push([x, high]); g.ball.setAlpha(!ghostly ? 1 : home ? .15 : .5).setDepth(ghostly ? 5.5 : 6.5);
+        g.label.setDepth(ghostly ? 5.5 : 8).setPosition(x, high).setAlpha(now < 20 ? 0 : !ghostly ? 1 : home ? .2 : .75); // they all start on the same spot, so names wait
       }
       const t = run.end ?? run.ticks / 60, place = `${nth(ahead + 1)} of ${run.ghosts.length + 1}`;
       $('clockTime').textContent = fmt(t, run.end === null ? 2 : 3); $('clockNote').textContent = [run.best && `Best ${fmt(run.best)}`, run.ghosts.length && place].filter(Boolean).join('  •  ') || 'Set your first time';

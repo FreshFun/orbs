@@ -9,7 +9,7 @@ window.OB = {
 };
 // Skins: put a square transparent PNG in img/ and add a line here. The first one is the default.
 // color is used for the speed trail; 'rainbow' cycles through every color in time with the RGB orb (30 frames x 80 ms).
-// glow: true puts a soft light of that color behind the orb and makes its trail glow.
+// glow puts a soft light of that color behind the orb and makes its trail glow: 1 is full strength, less is softer.
 // Locks: `admin: true` is for the owner only. `need` unlocks the skin once the player's saved stat reaches n:
 // t = seconds played, w = races won, hooks = times hooked onto a wall, jumps = times jumped, peak = highest rating ever reached,
 // words = words said in Global chat, discord = 1 once they've opened the Discord invite (`link`) from the Orbs screen,
@@ -21,7 +21,7 @@ OB.SKY = 15;
 OB.SKINS = [
   { id: 'glass', name: 'Glass', img: 'img/glass.png', color: 0xaee4ff },
   // animated: img is a sheet of 128px frames, 8 per row; icon is the moving preview on the Orbs screen
-  { id: 'vortex', name: 'Vortex', img: 'img/vortex.webp', icon: 'img/vortex-icon.webp', frames: 32, ms: 60, color: 0x3fc4ff, need: { stat: 'peak', n: 1450, from: 1000, unit: '', text: 'Reach Platinum rank' } },
+  { id: 'vortex', name: 'Vortex', img: 'img/vortex.webp', icon: 'img/vortex-icon.webp', frames: 32, ms: 60, color: 0x3fc4ff, glow: .6, need: { stat: 'peak', n: 1450, from: 1000, unit: '', text: 'Reach Platinum rank' } },
   { id: 'night', name: 'Night', img: 'img/night.webp', icon: 'img/night-icon.webp', frames: 30, ms: 30, color: 0x3fa6a6, need: { stat: 'hooks', n: 50, unit: ' hooks', text: 'Hook onto walls 50 times' } },
   { id: 'copper', name: 'Copper', img: 'img/copper.png', color: 0xd9924a, need: { stat: 't', n: 600, per: 60, unit: ' min', text: 'Play for 10 minutes' } },
   { id: 'godspeed', name: 'Godspeed', img: 'img/godspeed.png', color: 0xffd76b, need: { stat: 'peak', n: 1300, from: 1000, unit: '', text: 'Reach Gold rank' } },
@@ -32,7 +32,7 @@ OB.SKINS = [
   { id: 'mystic', name: 'Mystic', img: 'img/mystic.png', color: 0xc85cff, need: { stat: 'secret', n: 1, text: 'Find the secret spot in Global' } },
   { id: 'rgb', name: 'RGB', img: 'img/rgb.webp', icon: 'img/rgb-icon.webp', frames: 30, ms: 80, color: 'rainbow', need: { stat: 'jumps', n: 10000, unit: ' jumps', text: 'Jump 10,000 times' } },
   { id: 'hybrid', name: 'Hybrid', img: 'img/hybrid.webp', icon: 'img/hybrid-icon.webp', frames: 125, ms: 50, color: 0xa07bff, need: { stat: 'w', n: 50, unit: ' wins', text: 'Win 50 races' } },
-  { id: 'tao', name: 'Tao Mandalas', img: 'img/tao.png', color: 0xffd23f, glow: true, need: { stat: 'streak', n: 10, unit: ' wins', text: 'Win 10 races in a row' } },
+  { id: 'tao', name: 'Tao Mandalas', img: 'img/tao.png', color: 0xffd23f, glow: 1, need: { stat: 'streak', n: 10, unit: ' wins', text: 'Win 10 races in a row' } },
   { id: 'prismatic', name: 'Prismatic', img: 'img/prismatic.webp', icon: 'img/prismatic-icon.webp', frames: 28, ms: 40, color: 0xffb3c7, need: { stat: 'orbs', n: 8, unit: ' orbs', text: 'Unlock 8 other orbs' } },
   { id: 'nebula', name: 'Nebula', img: 'img/nebula.webp', icon: 'img/nebula-icon.webp', frames: 25, ms: 100, color: 0xf53dff, need: { stat: 'air', n: 36000, per: 3600, unit: ' min', text: 'Spend 10 minutes in the air' } },
   { id: 'bloodlust', name: 'Bloodlust', img: 'img/bloodlust.png', color: 0xff3347, need: { stat: 'sky', n: 1, text: `Finish Skyline in under ${OB.SKY} seconds in Time trials` } }
@@ -46,5 +46,7 @@ OB.RANKS = [
 ];
 OB.rankOf = r => Math.max(0, OB.RANKS.filter(k => r >= k.from).length - 1); // index into OB.RANKS
 OB.nameColor = owner => owner ? '#1f9dff' : '#ffffff'; // names are white, the owner's is Electric Blue
+// the controls a recorded time trial run remembers, so others can watch what was pressed. Saved runs count on this order: only add at the end
+OB.WATCHED = ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'ShiftLeft', 'KeyE', 'Mouse'];
 OB.MUSIC = .3; // how loud the Global song is with the music slider in the middle, 0 to .5
 OB.MAP_ROLL = 3500; // ms the Race map roll takes before the countdown (not ROLL: that is the rolling friction above)

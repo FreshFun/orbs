@@ -33,20 +33,45 @@ OB.FX = class {
   trailFor(trail, p, sp, color, glow) {
     const g = this.g;
     trail.push({ x: p.x, y: p.y }); if (trail.length > 22) trail.shift();
+    if (glow) return this.glowTrail(trail, p, sp, color, glow);
     trail.forEach((q, i) => {
       const o = trail[i - 1];
       if (!o || sp <= 4 || Math.hypot(q.x - o.x, q.y - o.y) >= 90) return;
-      if (glow) { // many faint layers make a soft edge; it stops at the ball, which is see-through
-        if (Math.hypot(q.x - p.x, q.y - p.y) > OB.R * .8) for (let w = 3; w > .2; w -= .35) g.lineStyle(i * w, color, i / (w < .6 ? 90 : 520)).lineBetween(o.x, o.y, q.x, q.y);
-        return;
-      }
       const c = color === 'rainbow' ? Phaser.Display.Color.HSVToRGB(this.scene.time.now / 2400 % 1, .9, 1).color : sp > 16 ? 0xffb36b : color;
       g.lineStyle(i * .9, c, i / 60).lineBetween(o.x, o.y, q.x, q.y);
     });
   }
+  // A glowing trail: one smooth ribbon as wide as the ball, bright in the middle and fading out to the sides and the tail.
+  // It ends on the ball's round outline, so it joins the back of the ball without covering it (some balls are see-through)
+  glowTrail(trail, p, sp, color, glow) {
+    const g = this.g, N = 4, last = trail.length - 1, bright = Math.min(1, (sp - 4) / 4) * (.4 + .25 * glow), long = OB.stretch(sp), wide = OB.R * .95 / long; if (last < 1 || bright <= 0) return;
+    let nx = 0, ny = 0;
+    const pts = trail.map((q, i) => { // nx, ny: which way is sideways at this point
+      const a = trail[Math.max(0, i - 1)], b = trail[Math.min(last, i + 1)], x = a.y - b.y, y = b.x - a.x, l = Math.hypot(x, y);
+      if (l > .01) { const flip = x * nx + y * ny < 0 ? -1 : 1; nx = x / l * flip; ny = y / l * flip; } // never swap sides, or the ribbon twists
+      return { x: q.x, y: q.y, nx, ny, w: i / last, far: Math.hypot(q.x - p.x, q.y - p.y) };
+    });
+    const mix = (a, b, f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, nx: a.nx + (b.nx - a.nx) * f, ny: a.ny + (b.ny - a.ny) * f, w: a.w + (b.w - a.w) * f });
+    // lines along the ribbon, from one side (-1) to the other (1); the ribbon is filled between neighbors
+    const lines = Array.from({ length: N * 2 + 1 }, (_, n) => {
+      const t = n / N - 1, end = OB.R * .97 * long * Math.sqrt(1 - (t * wide * long / OB.R) ** 2), light = bright * (1 - t * t) ** 2; let stop = null;
+      const spot = m => ({ x: m.x + m.nx * wide * t * m.w, y: m.y + m.ny * wide * t * m.w, a: light * m.w });
+      return pts.slice(1).map((b, i) => {
+        const a = pts[i]; if (Math.hypot(a.x - b.x, a.y - b.y) >= 90) return stop = null; // a jump to another place
+        if (a.far <= end && b.far <= end) return stop && [stop, stop];
+        const edge = a.far <= end || b.far <= end ? spot(mix(a, b, (a.far - end) / (a.far - b.far))) : null;
+        if (b.far <= end) return [spot(a), stop = edge]; return [edge || spot(a), spot(b)];
+      });
+    });
+    const fill = (a, b, c) => g.fillGradientStyle(color, color, color, color, a.a, b.a, c.a, c.a).fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+    for (let n = 1; n < lines.length; n++) for (let i = 0; i < last; i++) {
+      const s = lines[n - 1][i], q = lines[n][i]; if (!s || !q) continue;
+      if (s[0] !== s[1]) fill(s[0], s[1], q[0]); if (q[0] !== q[1]) fill(s[1], q[1], q[0]);
+    }
+  }
   draw(orb, dt) {
     const g = this.g.clear(), p = orb.view || orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
-    this.k = k; this.trailFor(this.trail, p, sp, OB.skin.color, OB.skin.glow);
+    this.k = k; const skin = OB.net.skin || OB.skin; this.trailFor(this.trail, p, sp, skin.color, skin.glow);
     this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
     for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }
     this.rings = this.rings.filter(r => (r.life -= .055 * k) > 0);
@@ -55,7 +80,7 @@ OB.FX = class {
       g.lineStyle(1 + r.k * 4 * r.life, 0xffffff, r.life).strokeCircle(r.x, r.y, out * .6); // shock distortion ring
       for (let i = 0; i < 8 + r.k * 12; i++) { const a = i * 2.4; g.lineStyle(2, 0xbfe9ff, r.life).lineBetween(r.x + Math.cos(a) * out, r.y + Math.sin(a) * out, r.x + Math.cos(a) * (out + 50 * r.k * r.life + 8), r.y + Math.sin(a) * (out + 50 * r.k * r.life + 8)); }
     }
-    if (sp > 13) { // speed lines around the screen edge
+    if (sp > 13 && !OB.net.still) { // speed lines around the screen edge
       const w = this.scene.cameras.main.worldView, ux = v.x / sp, uy = v.y / sp;
       for (let i = 0; i < 18; i++) {
         const x = w.x + Math.random() * w.width, y = w.y + Math.random() * w.height;
@@ -65,9 +90,10 @@ OB.FX = class {
     this.squash.n *= Math.pow(.82, k); this.punch *= Math.pow(.9, k);
   }
 };
+OB.stretch = sp => 1 + Math.max(0, sp - 9) * .012; // how much longer the ball gets at speed
 // squash along the impact normal, stretch along velocity; `roll` is how far the ball has turned
 OB.deform = (ball, face, x, y, vx, vy, squash, roll) => {
-  const hit = squash.n > .04, a = hit ? squash.a : Math.atan2(vy, vx), sx = hit ? 1 - squash.n : 1 + Math.max(0, Math.hypot(vx, vy) - 9) * .012;
+  const hit = squash.n > .04, a = hit ? squash.a : Math.atan2(vy, vx), sx = hit ? 1 - squash.n : OB.stretch(Math.hypot(vx, vy));
   face.setRotation(roll - a); ball.setPosition(x, y).setRotation(a).setScale(sx, 1 / sx);
 };
 OB.skinOf = id => OB.SKINS.find(s => s.id === id) || OB.SKINS[0];
@@ -80,5 +106,5 @@ OB.dress = (face, id, now) => {
     if (!T.exists('glow')) { const c = T.createCanvas('glow', 128, 128), g = c.context, r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.36)'); r.addColorStop(.5, 'rgba(255,255,255,.3)'); r.addColorStop(.75, 'rgba(255,255,255,.09)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); c.refresh(); }
     face.glow = face.scene.add.image(0, 0, 'glow').setDisplaySize(OB.R * 3.6, OB.R * 3.6).setBlendMode('ADD'); face.parentContainer.addAt(face.glow, 0);
   }
-  face.glow?.setVisible(!!s.glow).setTint(s.color);
+  face.glow?.setVisible(!!s.glow).setAlpha(s.glow || 0).setTint(s.color);
 };

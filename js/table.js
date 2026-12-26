@@ -31,6 +31,9 @@
   const flat = (x, y) => (x + y) % 2 ? 'dark' : '';
 
   const squares = Array.from({ length: 64 }, () => { const b = document.createElement('button'); b.tabIndex = -1; $('chessBoard').append(b); return b; });
+  const marks = Array.from({ length: 16 }, (_, i) => { // the numbers down the left side, then the letters along the bottom
+    const m = document.createElement('span'), n = i % 8; m.className = (i < 8 ? 'rank' : 'file') + ((i < 8 ? n % 2 : (n + 7) % 2) ? ' dark' : ''); m.style[i < 8 ? 'top' : 'left'] = n * 12.5 + '%'; $('chessMarks').append(m); return m;
+  });
   const at = n => seat() >= 0 && S.game && color(seat()) === 'b' ? 63 - n : n; // black sees the board from the other side
   const myTurn = () => { const i = seat(); return i >= 0 && !!S.game && !S.game.over && turnOf(S.game) === i; };
   const WHY = { stalemate: 'Draw: no moves left', pieces: 'Draw: not enough pieces to win', fifty: 'Draw: 50 moves without a capture', repeat: 'Draw: same position 3 times' };
@@ -77,6 +80,7 @@
       el.setAttribute('aria-label', C.name(i) + (p ? `, ${C.isWhite(p) ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}` : ''));
       const img = el.querySelector('img:not(.gone)'); if (!p) img?.remove(); else if (img?.dataset.p !== p) { const now = pic(art[p], '', ''); now.dataset.p = p; now.draggable = false; el.replaceChildren(now); }
     });
+    marks.forEach((m, i) => { m.textContent = i < 8 ? C.name(at(i * 8))[1] : C.name(at(48 + i))[0]; }); // black's side counts the other way
     animate(); placed = false;
     const other = S.seats[1 - me], again = g?.over && other;
     $('chessNote').textContent = !g ? 'Waiting for someone to sit down…' : g.over ? result(g.over, me) + (again && g.again[me] ? ' (waiting for them)' : again && g.again[1 - me] ? ' (they want to play again)' : '')
@@ -133,26 +137,27 @@
   };
 
   // the table, and the small board above it that everyone can watch
-  const TILE = 24, SMALL = TILE * 8, TOP = spot.y - 370, dark = 0x4b6aa3, light = 0xa9bddf;
+  const TILE = 24, SMALL = TILE * 8, EDGE = 18, TOP = spot.y - 370, dark = 0x4b6aa3, light = 0xa9bddf;
   let stage = null, drawn = '', seen = null; // seen: the pieces now on the small board
   const spotOf = i => ({ x: spot.x - SMALL / 2 + (i % 8 + .5) * TILE, y: TOP + ((i >> 3) + .5) * TILE });
   const build = scene => {
     const g = scene.add.graphics(), x = spot.x, y = spot.y, b = scene.add.graphics();
     // both are drawn once into a picture, at twice the size so they stay sharp: much cheaper than drawing the shapes every frame
-    const boxes = [[g, 'chess-table', x - 170, y - 80, 340, 100], [b, 'chess-wood', x - SMALL / 2 - 10, TOP - 10, SMALL + 20, SMALL + 20]];
+    const boxes = [[g, 'chess-table', x - 170, y - 80, 340, 100], [b, 'chess-wood', x - SMALL / 2 - EDGE - 2, TOP - EDGE - 2, SMALL + EDGE * 2 + 4, SMALL + EDGE * 2 + 4]];
     for (const [shape, , left, top] of boxes) shape.scaleCanvas(2, 2).translateCanvas(-left, -top);
     g.fillStyle(0x6fe7ff, .06).fillEllipse(x, y - 4, 330, 26);
     const block = (cx, top, w, h, r = 4) => g.fillStyle(0x24305c).fillRoundedRect(cx - w / 2, top, w, h, r).lineStyle(1.5, 0x8fb6ff, .8).strokeRoundedRect(cx - w / 2, top, w, h, r);
     for (const s of spot.seats) { block(s.x, y - 32, 8, 28, 1); block(s.x, y - 7, 34, 7, 2); block(s.x, s.y + OB.R, 46, 9); }
     block(x, y - 58, 12, 52, 1); block(x, y - 8, 56, 8, 2); block(x, y - 66, 118, 11);
     for (let i = 0; i < 8; i++) g.fillStyle(i % 2 ? dark : light).fillRect(x - 40 + i * 10, y - 70, 10, 4);
-    b.fillStyle(0x0b1630, .95).fillRoundedRect(x - SMALL / 2 - 8, TOP - 8, SMALL + 16, SMALL + 16, 8).lineStyle(1.5, 0x7cc8ff, .8).strokeRoundedRect(x - SMALL / 2 - 8, TOP - 8, SMALL + 16, SMALL + 16, 8);
+    b.fillStyle(0x0b1630, .95).fillRoundedRect(x - SMALL / 2 - EDGE, TOP - EDGE, SMALL + EDGE * 2, SMALL + EDGE * 2, 8).lineStyle(1.5, 0x7cc8ff, .8).strokeRoundedRect(x - SMALL / 2 - EDGE, TOP - EDGE, SMALL + EDGE * 2, SMALL + EDGE * 2, 8);
     for (let i = 0; i < 64; i++) b.fillStyle(flat(i % 8, i >> 3) ? dark : light).fillRect(x - SMALL / 2 + i % 8 * TILE, TOP + (i >> 3) * TILE, TILE, TILE);
     const [table, wood] = boxes.map(([shape, key, left, top, w, h]) => { shape.generateTexture(key, w * 2, h * 2).destroy(); return scene.add.image(left + w / 2, top + h / 2, key).setDisplaySize(w, h); });
     const style = { fontFamily: 'Sora, sans-serif', fontStyle: '600', fontSize: '15px', color: '#ffffff', stroke: '#0c1020', strokeThickness: 4, align: 'center' };
     const props = scene.add.container(0, 0, [table, scene.add.text(x, y - 108, 'CHESS', { fontFamily: 'Orbitron, sans-serif', fontSize: '24px', color: '#6fb4ff' }).setOrigin(.5).setAlpha(.7)]).setDepth(1).setName('chess');
-    const mark = scene.add.graphics(), men = Array.from({ length: 64 }, (_, i) => scene.add.image(spotOf(i).x, spotOf(i).y, texture('p')).setDisplaySize(TILE, TILE).setVisible(false)), note = scene.add.text(x, TOP - 14, '', style).setResolution(2).setOrigin(.5, 1);
-    return { scene, props, mark, men, note, sign: props.list[1], board: scene.add.container(0, 0, [wood, mark, ...men, note]).setDepth(1.5).setName('chess') };
+    const mark = scene.add.graphics(), men = Array.from({ length: 64 }, (_, i) => scene.add.image(spotOf(i).x, spotOf(i).y, texture('p')).setDisplaySize(TILE, TILE).setVisible(false)), note = scene.add.text(x, TOP - EDGE - 6, '', style).setResolution(2).setOrigin(.5, 1);
+    const names = Array.from({ length: 16 }, (_, i) => { const n = i % 8, p = i < 8 ? { x: x - SMALL / 2 - EDGE / 2, y: spotOf(n * 8).y } : { x: spotOf(n).x, y: TOP + SMALL + EDGE / 2 }; return scene.add.text(p.x, p.y, i < 8 ? 8 - n : 'abcdefgh'[n], { fontFamily: 'Sora, sans-serif', fontStyle: '600', fontSize: '12px', color: '#cfe0ff' }).setResolution(2).setOrigin(.5); });
+    return { scene, props, mark, men, note, sign: props.list[1], board: scene.add.container(0, 0, [wood, ...names, mark, ...men, note]).setDepth(1.5).setName('chess') };
   };
 
   net.table = {

@@ -53,7 +53,7 @@
   showKeys();
   navigator.keyboard?.getLayoutMap?.().then(m => { layout = m; if (!waiting) showKeys(); }).catch(() => {});
   const setPaused = v => {
-    cancelKey(); if (v && OB.net.mode === 'trial') OB.net.trial.quit(); if (v && OB.net.mode === 'tutorial') OB.net.tutorial.quit();
+    cancelKey(); if (v && OB.net.mode === 'trial') OB.net.trial.quit(); if (v && OB.net.mode === 'watch') OB.net.watch.quit(); if (v && OB.net.mode === 'tutorial') OB.net.tutorial.quit();
     paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = $('board').hidden = $('trials').hidden = true; $('home').hidden = false; } input.keys.clear(); held.clear(); $('close').hidden = !v || OB.net.mode === 'practice';
     if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); OB.music.sync(); }
   };
@@ -61,7 +61,7 @@
     if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; // typing (the music slider isn't)
     // Esc opens the menu, and only closes it again during a Global or Race session
     if (e.code === 'Escape') { if (!paused || OB.net.mode !== 'practice') setPaused(!paused); return; }
-    if (paused) return;
+    if (paused || OB.net.mode === 'watch') return; // watching has its own keys, in js/watch.js
     const k = normal(e.code); if (!k) return;
     if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault(); // so Tab, arrows and so on only play the game
     input.press(k);
@@ -143,6 +143,7 @@
           input.pressed.clear(); input.up.clear();
         }
       }
+      OB.net.watch?.pose(this, dt); // watching a run: the ball goes where the recording says
       // draw between the last two physics steps, so the orb moves evenly at any screen refresh rate
       const now = orb.body.position, was = orb.prev, a = Math.min(1, this.acc / (1000 / 60)), off = OB.net.off;
       const smooth = was && Math.hypot(now.x - was.x, now.y - was.y) < 60; // don't glide across a reset
@@ -152,7 +153,7 @@
       this.focus.x += (view.x + v.x * 9 - this.focus.x) * ease; this.focus.y += (view.y + v.y * 6 - this.focus.y) * ease;
       const base = Math.max(.55, Math.min(1.15, this.scale.height / 800, this.scale.width / 700));
       cam.zoom += (base * (1 - Math.min(sp, 25) * .009 + fx.punch * .07) - cam.zoom) * .08;
-      cam.centerOn(this.focus.x, this.focus.y);
+      cam.centerOn(this.focus.x, this.focus.y + OB.net.low / 2 / cam.zoom);
       fx.draw(orb, dt); OB.net.draw(this);
 
       // moving streaks in the updrafts, arrows on the speed pads
@@ -169,9 +170,9 @@
 
       const r = this.rope.clear(), h = orb.hook;
       if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }
-      else { const q = !orb.seat && orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
+      else { const q = !orb.seat && OB.net.mode !== 'watch' && orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
 
-      OB.dress(this.face, OB.skin.id, this.time.now);
+      OB.dress(this.face, (OB.net.skin || OB.skin).id, this.time.now);
       OB.deform(this.ball, this.face, view.x, view.y, v.x, v.y, fx.squash, orb.angle);
       $('spd').textContent = Math.round(sp * 6); $('en').style.width = orb.energy + '%'; $('dr').style.width = orb.drift + '%';
     }

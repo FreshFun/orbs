@@ -30,7 +30,7 @@ global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb', 'chess'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 0; // FINISH overrides every map, for testing
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
@@ -254,7 +254,7 @@ setInterval(() => {
 
 // Time trials: a player alone on a race map. The clock counts the steps of their own controls, starting with the first.
 const REC = 4, LONGEST = 18000; // a ghost holds the position every 4 steps; runs over 5 minutes are not kept
-const newRun = (map, id) => ({ map, id, n: 0, at: 0, path: [], x: 0, y: 0, hooks: [], hook: null, drifts: [], drift: 0, events: [], done: false });
+const newRun = (map, id) => ({ map, id, n: 0, at: 0, path: [], x: 0, y: 0, hooks: [], hook: null, drifts: [], drift: 0, events: [], keys: [], held: 0, heldAt: 0, done: false });
 const worn = (x, key) => x.skin || x.tt[key][1]; // the orb a player has on now, the same on every map (older saves only know the one from the run)
 const times = key => Object.entries(db).filter(([, x]) => x.name && x.tt?.[key]).sort(([, a], [, b]) => a.tt[key][0] - b.tt[key][0]);
 const record = (T, at) => { const x = Math.round(at.x), y = Math.round(at.y); T.path.push(x - T.x, y - T.y); T.x = x; T.y = y; }; // each entry is the change since the one before
@@ -267,13 +267,16 @@ const extras = (T, orb, events, over) => {
   if (T.drift && (over || !orb.drifting)) { T.drifts.push(T.drift, T.n); T.drift = 0; } else if (orb.drifting && !over) T.drift ||= T.n;
   for (const [kind, x, y, ...rest] of events) if (kind !== 'burst') T.events.push([T.n, kind === 'boost' ? 1 : 0, Math.round(x), Math.round(y), ...rest]);
 };
+// which keys were down, one bit for each of OB.WATCHED. Saved only when that changes: [steps since the last change, keys, ...]
+const keysOf = m => OB.WATCHED.reduce((n, k, i) => m.k.includes(k) || m.p.includes(k) || (k === 'ShiftLeft' && (m.k.includes('ShiftRight') || m.p.includes('ShiftRight'))) ? n | 1 << i : n, 0);
+const keep = (T, m) => { const now = keysOf(m); if (now !== T.held) { T.keys.push(T.n - T.heldAt, now); T.held = now; T.heldAt = T.n; } };
 function endTrial(p, steps) {
   const T = p.trial, key = OB.tracks[T.map].name, wall = (Date.now() - T.at) / 1000; T.done = true;
   // steps are exact, but someone playing in slow motion gets real time instead
   const time = Math.round((wall > steps / 60 + 1 ? wall : steps / 60) * 1000) / 1000, old = p.prof.tt?.[key]?.[0] ?? null, best = T.n <= LONGEST && (old === null || time < old);
   if (best) {
     record(T, p.orb.body.position); extras(T, p.orb, [], true); (p.prof.tt ||= {})[key] = [time, p.skin];
-    const k = `${key}:${p.id}`; ghosts.set(k, JSON.stringify({ p: T.path, h: T.hooks, d: T.drifts, e: T.events })); unsaved.add(k); save();
+    const k = `${key}:${p.id}`; ghosts.set(k, JSON.stringify({ p: T.path, h: T.hooks, d: T.drifts, e: T.events, k: T.keys })); unsaved.add(k); save();
   }
   const all = times(key);
   p.s.emit('trialend', { id: T.id, time, old, best, place: all.findIndex(([, x]) => x === p.prof) + 1, total: all.length });
@@ -354,6 +357,15 @@ io.on('connection', s => {
     if (!players.has(p)) return;
     leave(p); p.trial = newRun(d.map, d.id); enter(p, `trial:${s.id}`);
     reply({ map: d.map, best: p.prof.tt?.[key]?.[0] ?? null, ghosts: pick.map(([, x], i) => ({ name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, owner: isOwner(x), path: runs[i] })) });
+  });
+  // one player's recorded run, to watch. The game stops whatever it was doing (`leave`) once it has the recording
+  s.on('watch', async (d, reply) => {
+    if (!isMap(d?.map) || typeof d.name !== 'string' || typeof reply !== 'function') return;
+    if (p.ready) await p.ready;
+    const key = OB.tracks[d.map].name, all = times(key), i = all.findIndex(([, x]) => x.name === d.name);
+    if (i < 0) return reply({ error: 'That time is gone.' });
+    const [id, x] = all[i], [path] = await findGhosts([`${key}:${id}`]);
+    reply(path ? { map: d.map, name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, owner: isOwner(x), place: i + 1, total: all.length, path } : { error: 'The recording of that run could not be loaded.' });
   });
   s.on('again', id => { if (p.trial) { p.trial = newRun(p.trial.map, id); p.q.length = 0; p.orb.reset(); } });
   s.on('in', m => { if (p.room && m && list(m.k) && list(m.p) && list(m.r) && list(m.a) && p.q.length < 30) p.q.push(m); });
@@ -440,7 +452,7 @@ setInterval(() => {
         const T = p.trial, end = T && (FINISH || OB.tracks[T.map].finish);
         if (T) {
           T.at ||= Date.now(); T.n++;
-          if (T.n <= LONGEST) { if (T.n % REC === 1) record(T, at); extras(T, p.orb, p.ev.slice(before)); }
+          if (T.n <= LONGEST) { keep(T, m); if (T.n % REC === 1) record(T, at); extras(T, p.orb, p.ev.slice(before)); }
           if (at.x > end) endTrial(p, T.n - 1 + Math.max(0, Math.min(1, (end - was) / (at.x - was)))); // to the exact moment they crossed the line
         }
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);

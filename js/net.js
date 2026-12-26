@@ -19,7 +19,7 @@
       const b = document.createElement('button'), img = new Image(), label = document.createElement('small'), open = OB.unlocked(s, me);
       const link = !open && s.need?.link; // unlocked by opening a link, so it stays clickable
       b.className = open ? 'orb' : 'orb locked'; b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
-      img.src = s.icon || s.img; img.alt = ''; if (s.glow) { img.className = 'glow'; img.style.setProperty('--glow', '#' + s.color.toString(16).padStart(6, '0')); } label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
+      img.src = s.icon || s.img; img.alt = ''; if (s.glow) { img.className = 'glow'; img.style.setProperty('--glow', '#' + s.color.toString(16).padStart(6, '0') + Math.round(s.glow * 255).toString(16).padStart(2, '0')); } label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
       b.append(img, s.name, label);
       if (!open && s.need?.n > 1) { // how far along they are
         const { stat, n, from = 0, per = 1, unit } = s.need, v = Math.max(from, me?.[stat] || 0), bar = document.createElement('div'), fill = document.createElement('i'), count = document.createElement('small');
@@ -140,14 +140,15 @@
   $('again').onclick = () => { closeAfter(); $('spark').click(); };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !$('after').hidden && Date.now() > openAt) closeAfter(); });
 
-  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.watch?.show(m === 'watch'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' || m === 'watch' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
 
-  const online = () => net.mode !== 'practice' && net.mode !== 'tutorial'; // the server is running this too
+  const online = () => !['practice', 'tutorial', 'watch'].includes(net.mode); // the server is running this too
   const net = OB.net = {
     mode: 'practice', frozen: false, off: { x: 0, y: 0 },
+    skin: null, still: false, low: 0, // while watching a run: the orb they wear, whether it is paused, and how much of the screen's bottom the controls cover
     tick(input) {
       if (this.mode === 'trial' && !this.trial.tick(input)) return false;
-      if (this.frozen) return false;
+      if (this.frozen || this.mode === 'watch') return false; // while watching, the recording moves the ball
       this.table?.tick(input);
       if (online()) socket.emit('in', sent = { n: ++seq, k: [...input.keys].filter(k => k !== input.skip), p: [...input.pressed].filter(k => k !== input.skip), r: [...input.up], a: [input.aim.x, input.aim.y] });
       return true;

@@ -36,7 +36,9 @@
       const li = document.createElement('li'), b = document.createElement('button'), s = OB.skinOf(skin), who = el('span', '', boss ? 'who boss' : 'who');
       if (boss) who.append(U.pic('img/diamond.png', 'gem', 'Owner')); who.append(me ? `${name} (you)` : name);
       b.append(el('i', place), U.pic(s.icon || s.img, 'ball', ''), who, el('small', mine && !me ? gap(time - mine[1]) : '', time < mine?.[1] ? 'ahead' : ''), el('b', fmt(time)));
-      b.setAttribute('aria-pressed', picked.has(name)); if (me) b.className = 'me'; b.onclick = () => toggle(name); li.append(b); return li;
+      b.setAttribute('aria-pressed', picked.has(name)); b.className = me ? 'pick me' : 'pick'; b.onclick = () => toggle(name);
+      const see = el('button', '▶\uFE0E', 'see'); see.append(el('span', ' Watch')); see.setAttribute('aria-label', `Watch ${name}'s run`); see.onclick = () => { $('trialNote').textContent = ''; net.watch.open(map, name, error => { $('trialNote').textContent = error; }); };
+      li.append(b, see); return li;
     }));
   };
   $('pickTop').onclick = () => { picked = new Set(board.rows.slice(0, MOST).map(q => q[0])); draw(); };
@@ -126,7 +128,9 @@
     // any other mode started: put everything away
     show(on) { $('clock').hidden = $('pack').hidden = !on; $('pack').replaceChildren(); $('done').hidden = true; if (!on) clear(); },
     // the menu was opened: a trial has nobody waiting, so it just ends
-    quit() { socket.emit('leave'); U.setMode('practice'); U.view('trials'); load(true); }
+    quit() { socket.emit('leave'); U.setMode('practice'); this.back(); },
+    back() { U.view('trials'); load(true); },
+    fmt, nth, during // for watch.js
   };
 
   socket?.on('trialend', d => {

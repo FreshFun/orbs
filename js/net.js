@@ -67,8 +67,7 @@
     const d = document.createElement('div'), c = document.createElement('canvas'), name = document.createElement('b');
     d.className = 'map'; c.width = 320; c.height = 140; name.textContent = t.name;
     const g = c.getContext('2d'), sx = c.width / t.w, sy = c.height / t.h, color = '#' + t.color.toString(16).padStart(6, '0');
-    for (const [x, y, w, h, , slick] of t.solids.slice(4)) { g.fillStyle = slick ? '#ff6b8a' : color; g.fillRect((x - w / 2) * sx, (y - h / 2) * sy, Math.max(3, w * sx), Math.max(3, h * sy)); }
-    g.fillStyle = color; g.fillRect(0, 1200 * sy, c.width, 3);
+    for (const [x, y, w, h, , slick] of t.solids.slice(3)) { g.fillStyle = slick ? '#ff6b8a' : color; g.fillRect((x - w / 2) * sx, (y - h / 2) * sy, Math.max(3, w * sx), Math.max(3, h * sy)); }
     d.append(c, name); return d;
   };
   const roll = chosen => {

@@ -8,8 +8,8 @@ OB.Orb = class {
     this.body = scene.matter.add.circle(0, 0, OB.R, { friction: 0, frictionStatic: 0, frictionAir: 0, restitution: 0, inertia: Infinity });
     this.reset();
   }
-  reset() {
-    this.M.Body.setPosition(this.body, this.level.spawn); this.M.Body.setVelocity(this.body, { x: 0, y: 0 });
+  reset(at = this.level.spawn) {
+    this.M.Body.setPosition(this.body, at); this.M.Body.setVelocity(this.body, { x: 0, y: 0 });
     Object.assign(this, { energy: 100, drift: 0, coyote: 0, buffer: 0, hook: null, ground: null, touching: new Set(), angle: 0, spin: 0, face: 1, drifting: false });
   }
   // everything step() depends on, as plain data, so the server can send it and the client can rewind to it
@@ -74,6 +74,7 @@ OB.Orb = class {
     if (g && !this.hook) {
       const tx = -g.ny, ty = g.nx;
       let vt = vx * tx + vy * ty;
+      if (this.level.drag && Math.abs(vt) > C.RUN) { const cut = (Math.abs(vt) - C.RUN) * this.level.drag * Math.sign(vt); vt -= cut; vx -= cut * tx; vy -= cut * ty; }
       if (this.drifting) {
         vt *= .998;
         this.drift = Math.min(100, this.drift + Math.abs(vt) * .14);
@@ -138,7 +139,10 @@ OB.Orb = class {
     const before = { x: vx, y: vy + C.G };
     this.scene.matter.world.step(1000 / 60);
     this.resolve(before, input, fx);
-    if (p.y > this.level.h + 100) this.reset();
+    if (p.y > this.level.h + 100) { // fell in a pit: back to solid ground before it
+      const pit = this.level.pits?.filter(q => q[0] < p.x).pop();
+      this.reset(pit && { x: pit[2], y: 1170 });
+    }
   }
   resolve(v, input, fx) {
     const list = this.contacts(), seen = new Set(), p = this.body.position;

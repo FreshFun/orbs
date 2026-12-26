@@ -41,30 +41,42 @@ OB.level = (() => {
   };
 })();
 OB.within = ([x, y, w, h], p) => Math.abs(p.x - x) < w / 2 && Math.abs(p.y - y) < h / 2;
-// Race maps: a start, a run of obstacle sections, then the finish. Floor top is y = 1200, no pits.
+// Race maps: a start, a run of sections, then the finish. Floor top is y = 1200.
 // Add a map with a name, a color and a list of sections.
 OB.tracks = (() => {
+  // gaps: where the floor is missing, [from, to]. Slick (pink) walls can't be hooked. Anchors to swing from sit at
+  // y = 620 to 800, so the rope (430) reaches them from the floor.
   const parts = {
-    hurdles: [[250,1165,40,70],[650,1150,40,100],[1050,1135,40,130]],
-    steps: [[200,1080,220,36],[500,960,220,36],[800,840,220,36],[1050,1035,60,330]],
-    weave: [[300,575,60,1090],[650,1150,40,100],[1000,575,60,1090],[1300,1150,40,100]],
-    kicker: [[300,1165,330,30,-18],[800,1100,50,200,0,1],[1150,1080,200,36],[800,600,150,36]],
-    blocks: [[300,1165,200,70],[700,1130,260,140],[1150,1165,200,70],[500,720,150,36],[1100,720,150,36]],
-    pillars: [[250,1150,90,100],[520,1130,90,140],[800,1130,90,140],[1080,1150,90,100]],
-    tunnel: [[400,1080,300,40],[700,1170,40,60],[1000,1080,300,40]],
-    bumps: [[300,1185,240,30,-15],[650,1185,240,30,15],[1050,1185,240,30,-15]]
+    // mostly swinging
+    canyon: { gaps: [[200, 1300]], solids: [[400, 740, 140, 40], [750, 640, 140, 40], [1100, 740, 140, 40], [585, 1140, 50, 520, 0, 1], [915, 1140, 50, 520, 0, 1]] },
+    monkey: { gaps: [[150, 1400]], solids: [[330, 750, 120, 40], [620, 680, 120, 40], [910, 750, 120, 40], [1200, 680, 120, 40], [475, 1160, 50, 480, 0, 1], [765, 1130, 50, 540, 0, 1], [1055, 1160, 50, 480, 0, 1]] },
+    islands: { gaps: [[150, 450], [600, 900], [1050, 1350]], solids: [[300, 740, 130, 40], [750, 690, 130, 40], [1200, 740, 130, 40], [525, 1060, 90, 280], [975, 1030, 90, 340]] },
+    climb: { solids: [[560, 1060, 160, 36], [540, 660, 140, 40], [800, 960, 70, 480], [790, 490, 140, 40], [1090, 620, 140, 40]] },
+    zigzag: { solids: [[300, 390, 60, 720], [540, 700, 130, 40], [750, 1030, 60, 340], [780, 560, 130, 40], [1010, 700, 130, 40], [1200, 390, 60, 720]] },
+    needle: { gaps: [[930, 1330]], solids: [[560, 700, 140, 40], [750, 1070, 60, 260], [750, 280, 60, 500], [1080, 720, 140, 40]] },
+    // on the ground, with something to swing from as a faster line
+    hurdles: { solids: [[250, 1165, 40, 70], [650, 1150, 40, 100], [1050, 1135, 40, 130], [450, 760, 130, 40], [850, 760, 130, 40]] },
+    kicker: { solids: [[300, 1165, 330, 30, -18], [800, 1100, 50, 200, 0, 1], [1150, 1080, 200, 36], [800, 700, 150, 40]] },
+    blocks: { solids: [[300, 1165, 200, 70], [700, 1130, 260, 140], [1150, 1165, 200, 70], [500, 720, 150, 36], [1100, 720, 150, 36]] },
+    pillars: { solids: [[250, 1150, 90, 100], [520, 1130, 90, 140], [800, 1130, 90, 140], [1080, 1150, 90, 100], [660, 740, 150, 40]] },
+    tunnel: { solids: [[400, 1080, 300, 40], [700, 1170, 40, 60], [1000, 1080, 300, 40], [700, 760, 150, 40]] },
+    bumps: { solids: [[300, 1185, 240, 30, -15], [650, 1185, 240, 30, 15], [1050, 1185, 240, 30, -15], [650, 760, 150, 40]] }
   };
   const maps = [
-    ['Skyline', 0x6fe7ff, 'hurdles steps pillars kicker blocks pillars steps hurdles'],
-    ['The Weave', 0xb18cff, 'weave hurdles weave tunnel bumps weave blocks weave'],
-    ['Ramp Run', 0x6dffb0, 'bumps kicker hurdles bumps blocks kicker bumps pillars'],
-    ['Deep Tunnels', 0xffd36b, 'tunnel weave tunnel hurdles tunnel pillars tunnel bumps'],
-    ['Tower Climb', 0x7fa8ff, 'steps pillars steps kicker steps blocks steps hurdles']
+    ['Skyline', 0x6fe7ff, 'canyon pillars islands climb blocks canyon islands hurdles'],
+    ['The Weave', 0xb18cff, 'zigzag canyon zigzag tunnel monkey zigzag islands zigzag'],
+    ['Ramp Run', 0x6dffb0, 'bumps monkey canyon kicker islands climb bumps monkey'],
+    ['Deep Tunnels', 0xffd36b, 'tunnel needle monkey needle canyon tunnel islands zigzag'],
+    ['Tower Climb', 0x7fa8ff, 'climb islands climb kicker needle climb canyon climb']
   ];
   return maps.map(([name, color, list]) => {
     const order = list.split(' '), start = 600, size = 1500, finish = start + order.length * size + 200, w = finish + 400;
-    const solids = [[w / 2, 1240, w, 80], [w / 2, 0, w, 60], [0, 650, 80, 1300], [w, 650, 80, 1300]];
-    order.forEach((part, i) => parts[part].forEach(([x, ...rest]) => solids.push([start + i * size + x, ...rest])));
-    return { name, color, w, h: 1400, spawn: { x: 250, y: 1100 }, finish, solids };
+    const solids = [[w / 2, 0, w, 60], [0, 650, 80, 1300], [w, 650, 80, 1300]], pits = [];
+    // [from, to, where you come back after falling in: the solid ground before the section's first pit]
+    order.forEach((part, i) => parts[part].gaps?.forEach(([a, b], _, all) => pits.push([start + i * size + a, start + i * size + b, start + i * size + all[0][0] - 110])));
+    [...pits, [w, w]].reduce((from, [a, b]) => { solids.push([(from + a) / 2, 1240, a - from, 80]); return b; }, 0); // floor between the pits
+    order.forEach((part, i) => parts[part].solids.forEach(([x, ...rest]) => solids.push([start + i * size + x, ...rest])));
+    // drag: on the ground, speed above a normal run fades by this share each step, so swinging beats boosting along the floor
+    return { name, color, w, h: 1400, spawn: { x: 250, y: 1100 }, finish, solids, pits, drag: .03 };
   });
 })();

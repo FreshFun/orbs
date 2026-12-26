@@ -42,6 +42,24 @@
   const time = ms => { const s = Math.ceil(Math.max(0, ms) / 1000); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
   const left = i => { const g = S.game; return g.clock[i] - (!g.over && turnOf(g) === i ? performance.now() - got : 0); };
 
+  // Which pieces slide, as [from, to], going from one board to the next. Only for a single move; anything else (a new game) just appears
+  const SLIDE = 220, calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const slides = (old, now, last) => {
+    if (!old || !last || calm() || !old[last[0]] || now[last[0]] || now.filter((p, i) => p !== old[i]).length > 4) return [];
+    const [from, to] = last; if (old[from].toLowerCase() !== 'k' || Math.abs(to - from) !== 2) return [last];
+    return [last, to > from ? [to + 1, to - 1] : [to - 2, to + 1]]; // castling: the rook too
+  };
+  let shown = null, placed = false; // the pieces now on the big board; placed: dropped there by hand, so no slide
+  const animate = () => {
+    const old = shown, list = slides(old, pos.b, S.game?.last); shown = pos.b; if (!list.length) return;
+    const x = n => at(n) % 8, y = n => at(n) >> 3, ease = { duration: SLIDE, easing: 'cubic-bezier(.3,.1,.25,1)' };
+    if (!placed) for (const [f, t] of list) squares[at(t)].firstChild?.animate([{ zIndex: 4, transform: `translate(${(x(f) - x(t)) * 100}%,${(y(f) - y(t)) * 100}%)` }, { zIndex: 4, transform: 'none' }], ease);
+    old.forEach((p, i) => { // a taken piece fades out under the one that takes it
+      if (!p || pos.b[i] === p || list.some(([f]) => f === i)) return;
+      const gone = pic(art[p], 'gone', ''); squares[at(i)].append(gone); gone.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.6)' }], ease).onfinish = () => gone.remove();
+    });
+  };
+
   const paintClocks = () => {
     const me = seat(); if (me < 0) return;
     for (const [id, i] of [['chessThem', 1 - me], ['chessMe', me]]) {
@@ -51,16 +69,17 @@
     }
   };
   const paint = () => {
-    const me = seat(), g = S?.game; $('chess').hidden = me < 0; if (me < 0) return;
+    const me = seat(), g = S?.game; $('chess').hidden = me < 0; if (me < 0) { shown = null; return; }
     const can = myTurn() && picked >= 0 ? C.moves(pos, picked).map(m => m[1]) : [], king = g && !(g.over && g.over.why !== 'checkmate') && C.inCheck(pos) ? pos.b.indexOf(pos.turn === 'w' ? 'K' : 'k') : -1;
     squares.forEach((el, n) => {
       const i = at(n), p = pos.b[i], own = !!p && !!g && myTurn() && C.isWhite(p) === (pos.turn === 'w');
       el.className = [flat(i % 8, i >> 3), g?.last?.includes(i) && 'last', i === picked && 'picked', i === king && 'check', can.includes(i) && 'can', can.includes(i) && p && 'take', own && 'mine'].filter(Boolean).join(' ');
       el.setAttribute('aria-label', C.name(i) + (p ? `, ${C.isWhite(p) ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}` : ''));
-      const img = el.firstChild; if (!p) img?.remove(); else if (img?.dataset.p !== p) { const now = pic(art[p], '', ''); now.dataset.p = p; now.draggable = false; el.replaceChildren(now); }
+      const img = el.querySelector('img:not(.gone)'); if (!p) img?.remove(); else if (img?.dataset.p !== p) { const now = pic(art[p], '', ''); now.dataset.p = p; now.draggable = false; el.replaceChildren(now); }
     });
+    animate(); placed = false;
     const other = S.seats[1 - me], again = g?.over && other;
-    $('chessNote').textContent = !g ? 'Waiting for someone to sit down…' : g.over ? result(g.over, me) + (again && g.again[me] ? ' Waiting for them…' : again && g.again[1 - me] ? ' They want to play again!' : '')
+    $('chessNote').textContent = !g ? 'Waiting for someone to sit down…' : g.over ? result(g.over, me) + (again && g.again[me] ? ' (waiting for them)' : again && g.again[1 - me] ? ' (they want to play again)' : '')
       : (myTurn() ? 'Your turn' : `${other?.name}'s turn`) + (king >= 0 ? '. Check!' : '') + (g.last ? '' : `. You are ${color(me) === 'w' ? 'white' : 'black'}`);
     $('chessAgain').hidden = !again || g.again[me]; $('promo').hidden = !waiting;
     const playing = g && !g.over; if (!playing) sure = 0; $('chessStand').textContent = !playing ? 'Stand up' : sure ? 'Sure? You will lose' : 'Give up'; paintClocks();
@@ -85,14 +104,16 @@
     const p = pos.b[i], own = p && myTurn() && C.isWhite(p) === (pos.turn === 'w'), was = picked; picked = own ? i : -1; paint();
     if (own) drag = { id: e.pointerId, i, was, x: e.clientX, y: e.clientY, img: squares[at(i)].firstChild, moved: false };
   });
-  const drop = () => { if (drag) { drag.img.style.transform = ''; drag.img.classList.remove('up'); } const d = drag; drag = null; return d; };
+  const drop = () => { if (drag) { drag.held = drag.img.style.transform; drag.img.style.transform = ''; drag.img.classList.remove('up'); } const d = drag; drag = null; return d; };
   addEventListener('pointermove', e => {
     if (e.pointerId !== drag?.id) return; const x = e.clientX - drag.x, y = e.clientY - drag.y;
     if (drag.moved ||= Math.hypot(x, y) > 6) { drag.img.classList.add('up'); drag.img.style.transform = `translate(${x}px,${y}px) scale(1.15)`; }
   });
   addEventListener('pointerup', e => {
     if (e.pointerId !== drag?.id) return; const d = drop(), i = under(e);
-    if (i === d.i) { if (!d.moved && d.was === i) { picked = -1; paint(); } } else if (i >= 0) go(i); // clicking the picked piece again lets go of it
+    if (i === d.i && !d.moved) { if (d.was === i) { picked = -1; paint(); } return; } // clicking the picked piece again lets go of it
+    placed = d.moved; const ok = i >= 0 && go(i); placed = false;
+    if (!ok && d.moved && !calm()) d.img.animate([{ zIndex: 5, transform: d.held }, { zIndex: 5, transform: 'none' }], { duration: 180, easing: 'ease-out' }); // not a legal square: glide back
   });
   addEventListener('pointercancel', e => { if (e.pointerId === drag?.id) drop(); });
   $('chessAgain').onclick = () => socket.emit('rematch');
@@ -113,9 +134,13 @@
 
   // the table, and the small board above it that everyone can watch
   const TILE = 24, SMALL = TILE * 8, TOP = spot.y - 370, dark = 0x4b6aa3, light = 0xa9bddf;
-  let stage = null, drawn = '';
+  let stage = null, drawn = '', seen = null; // seen: the pieces now on the small board
+  const spotOf = i => ({ x: spot.x - SMALL / 2 + (i % 8 + .5) * TILE, y: TOP + ((i >> 3) + .5) * TILE });
   const build = scene => {
     const g = scene.add.graphics(), x = spot.x, y = spot.y, b = scene.add.graphics();
+    // both are drawn once into a picture, at twice the size so they stay sharp: much cheaper than drawing the shapes every frame
+    const boxes = [[g, 'chess-table', x - 170, y - 80, 340, 100], [b, 'chess-wood', x - SMALL / 2 - 10, TOP - 10, SMALL + 20, SMALL + 20]];
+    for (const [shape, , left, top] of boxes) shape.scaleCanvas(2, 2).translateCanvas(-left, -top);
     g.fillStyle(0x6fe7ff, .06).fillEllipse(x, y - 4, 330, 26);
     const block = (cx, top, w, h, r = 4) => g.fillStyle(0x24305c).fillRoundedRect(cx - w / 2, top, w, h, r).lineStyle(1.5, 0x8fb6ff, .8).strokeRoundedRect(cx - w / 2, top, w, h, r);
     for (const s of spot.seats) { block(s.x, y - 32, 8, 28, 1); block(s.x, y - 7, 34, 7, 2); block(s.x, s.y + OB.R, 46, 9); }
@@ -123,10 +148,11 @@
     for (let i = 0; i < 8; i++) g.fillStyle(i % 2 ? dark : light).fillRect(x - 40 + i * 10, y - 70, 10, 4);
     b.fillStyle(0x0b1630, .95).fillRoundedRect(x - SMALL / 2 - 8, TOP - 8, SMALL + 16, SMALL + 16, 8).lineStyle(1.5, 0x7cc8ff, .8).strokeRoundedRect(x - SMALL / 2 - 8, TOP - 8, SMALL + 16, SMALL + 16, 8);
     for (let i = 0; i < 64; i++) b.fillStyle(flat(i % 8, i >> 3) ? dark : light).fillRect(x - SMALL / 2 + i % 8 * TILE, TOP + (i >> 3) * TILE, TILE, TILE);
+    const [table, wood] = boxes.map(([shape, key, left, top, w, h]) => { shape.generateTexture(key, w * 2, h * 2).destroy(); return scene.add.image(left + w / 2, top + h / 2, key).setDisplaySize(w, h); });
     const style = { fontFamily: 'Sora, sans-serif', fontStyle: '600', fontSize: '15px', color: '#ffffff', stroke: '#0c1020', strokeThickness: 4, align: 'center' };
-    const props = scene.add.container(0, 0, [g, scene.add.text(x, y - 108, 'CHESS', { fontFamily: 'Orbitron, sans-serif', fontSize: '24px', color: '#6fb4ff' }).setOrigin(.5).setAlpha(.7)]).setDepth(1);
-    const mark = scene.add.graphics(), men = Array.from({ length: 64 }, (_, i) => scene.add.image(x - SMALL / 2 + (i % 8 + .5) * TILE, TOP + ((i >> 3) + .5) * TILE, texture('p')).setDisplaySize(TILE, TILE).setVisible(false)), note = scene.add.text(x, TOP - 14, '', style).setResolution(2).setOrigin(.5, 1);
-    return { scene, props, mark, men, note, sign: props.list[1], board: scene.add.container(0, 0, [b, mark, ...men, note]).setDepth(1.5) };
+    const props = scene.add.container(0, 0, [table, scene.add.text(x, y - 108, 'CHESS', { fontFamily: 'Orbitron, sans-serif', fontSize: '24px', color: '#6fb4ff' }).setOrigin(.5).setAlpha(.7)]).setDepth(1).setName('chess');
+    const mark = scene.add.graphics(), men = Array.from({ length: 64 }, (_, i) => scene.add.image(spotOf(i).x, spotOf(i).y, texture('p')).setDisplaySize(TILE, TILE).setVisible(false)), note = scene.add.text(x, TOP - 14, '', style).setResolution(2).setOrigin(.5, 1);
+    return { scene, props, mark, men, note, sign: props.list[1], board: scene.add.container(0, 0, [wood, mark, ...men, note]).setDepth(1.5).setName('chess') };
   };
 
   net.table = {
@@ -140,8 +166,8 @@
       else if (since && performance.now() - since >= HOLD) sit();
     },
     draw(scene) {
-      const here = scene.track === OB.level; if (!stage || stage.scene !== scene) { stage = build(scene); drawn = ''; }
-      const busy = here && !!S && S.seats.some(Boolean); stage.props.setVisible(here); stage.board.setVisible(busy); stage.sign.setVisible(!busy);
+      const see = scene.cameras.main.worldView, here = scene.track === OB.level && see.x < spot.x + 260 && see.right > spot.x - 260 && see.bottom > TOP - 60 && see.y < spot.y; if (!stage || stage.scene !== scene) { stage = build(scene); drawn = ''; }
+      const busy = here && !!S && S.seats.some(Boolean); stage.props.setVisible(here); stage.board.setVisible(busy && $('chess').hidden); stage.sign.setVisible(!busy); // the two players have the big board instead
       if (net.mode !== 'global') near = -1;
       const touch = document.body.classList.contains('touch'), ask = near >= 0 && $('menu').hidden; $('sit').hidden = !ask;
       if (ask) { $('sitText').textContent = touch ? 'Sit down to play chess' : `Hold ${OB.keyName(OB.keys.KeyE)} to sit and play chess`; $('sit').className = since ? 'holding' : ''; }
@@ -150,7 +176,9 @@
       const g = S.game, who = S.seats.map(p => p?.name || '…'), text = !g ? `${S.seats.find(Boolean).name} wants to play chess!` : g.over ? result(g.over, -1) : `${who[g.white]} vs ${who[1 - g.white]}`, key = [C.write(pos), g?.last, text].join('|');
       if (key === drawn) return; drawn = key; stage.note.setText(text); stage.mark.clear();
       for (const i of g?.last || []) stage.mark.fillStyle(0xffcd50, .55).fillRect(spot.x - SMALL / 2 + i % 8 * TILE, TOP + (i >> 3) * TILE, TILE, TILE);
-      stage.men.forEach((m, i) => { const p = pos.b[i]; m.setVisible(!!p); if (p) m.setTexture(texture(p)).setDisplaySize(TILE, TILE); });
+      const list = slides(seen, pos.b, g?.last); if (seen?.join() === pos.b.join()) return; seen = pos.b;
+      stage.men.forEach((m, i) => { const p = pos.b[i], { x, y } = spotOf(i); scene.tweens.killTweensOf(m); m.setVisible(!!p).setPosition(x, y); if (p) m.setTexture(texture(p)).setDisplaySize(TILE, TILE); });
+      for (const [f, t] of list) { const m = stage.men[t]; stage.board.bringToTop(m); m.setPosition(spotOf(f).x, spotOf(f).y); scene.tweens.add({ targets: m, ...spotOf(t), duration: SLIDE, ease: 'Sine.easeOut' }); }
     }
   };
 

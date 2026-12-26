@@ -22,11 +22,11 @@ global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 0; // FINISH overrides every map, for testing
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/hints.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : f.endsWith('png') ? 'image/png' : f.endsWith('webp') ? 'image/webp' : f.endsWith('gif') ? 'image/gif' : f.endsWith('mp3') ? 'audio/mpeg' : 'text/html; charset=utf-8' });
+  res.writeHead(200, { 'Content-Type': f.endsWith('js') ? 'text/javascript' : f.endsWith('css') ? 'text/css' : f.endsWith('png') ? 'image/png' : f.endsWith('webp') ? 'image/webp' : f.endsWith('mp3') ? 'audio/mpeg' : 'text/html; charset=utf-8' });
   fs.createReadStream(`${__dirname}/${f}`).pipe(res);
 });
 const io = new Server(server, { maxHttpBufferSize: 4096 });
@@ -38,9 +38,15 @@ const envKey = n => (process.env[n] || '').trim().replace(/^["']|["']$/g, '');
 const DB_URL = envKey('UPSTASH_REDIS_REST_URL'), DB_TOKEN = envKey('UPSTASH_REDIS_REST_TOKEN'), ONLINE = !!(DB_URL || DB_TOKEN);
 const DB = `${__dirname}/data.json`, TABLE = 'orbbound:players', born = Date.now();
 let db = {}, stopping = false;
-const readFile = () => { try { db = JSON.parse(fs.readFileSync(DB)); } catch (e) { if (e.code !== 'ENOENT') fs.renameSync(DB, `${DB}.damaged`); } }; // keep a damaged file so it can be rescued
+// Recorded time trial runs (ghosts), as text. They are big, so they're kept apart from the progress and only fetched
+// from the online database when someone wants to race them. Key: map name:player.
+const GHOSTS = `${__dirname}/ghosts.json`, GHOST_TABLE = 'orbbound:ghosts', ghosts = new Map(), unsaved = new Set();
+const readFile = () => { try { for (const [k, run] of Object.entries(JSON.parse(fs.readFileSync(GHOSTS)))) ghosts.set(k, run); } catch {} try { db = JSON.parse(fs.readFileSync(DB)); } catch (e) { if (e.code !== 'ENOENT') fs.renameSync(DB, `${DB}.damaged`); } }; // keep a damaged file so it can be rescued
 // write a copy, then swap it in, so a crash halfway can't wipe everyone's progress
-const writeFile = () => { fs.writeFileSync(`${DB}.tmp`, JSON.stringify(db)); fs.renameSync(`${DB}.tmp`, DB); };
+const writeFile = () => {
+  fs.writeFileSync(`${DB}.tmp`, JSON.stringify(db)); fs.renameSync(`${DB}.tmp`, DB);
+  if (unsaved.size) { fs.writeFileSync(GHOSTS, JSON.stringify(Object.fromEntries(ghosts))); unsaved.clear(); }
+};
 
 const redis = async (...command) => {
   const res = await fetch(DB_URL, { method: 'POST', headers: { Authorization: `Bearer ${DB_TOKEN}` }, body: JSON.stringify(command), signal: AbortSignal.timeout(10000) });
@@ -56,6 +62,16 @@ const push = async () => {
     await redis('HSET', TABLE, ...part.flat());
     for (const [id, text] of part) stored.set(id, text);
   }
+  for (const k of [...unsaved]) { const run = ghosts.get(k); await redis('HSET', GHOST_TABLE, k, run); if (ghosts.get(k) === run) unsaved.delete(k); }
+};
+const findGhosts = async keys => {
+  const missing = keys.filter(k => !ghosts.has(k));
+  if (ONLINE && missing.length) try {
+    for (const k of ghosts.keys()) { if (ghosts.size < 1000) break; if (!unsaved.has(k) && !keys.includes(k)) ghosts.delete(k); } // don't fill up the memory
+    const got = await redis('HMGET', GHOST_TABLE, ...missing);
+    missing.forEach((k, i) => { if (got?.[i] && !ghosts.has(k)) ghosts.set(k, got[i]); });
+  } catch (e) { console.error('Could not fetch ghosts:', e.message); }
+  return keys.map(k => ghosts.get(k) || null);
 };
 // take in players that another copy of the server saved, leaving alone anyone who has unsaved changes here
 const pull = async () => {
@@ -106,7 +122,7 @@ const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
 const dayNow = (tz = 0) => Math.floor((Date.now() - tz * 60000) / 86400000); // tz: minutes behind UTC, so days change at the player's midnight
 const stats = prof => {
-  const me = { owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, still: prof?.still || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
+  const me = { owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
   me.orbs = OB.SKINS.filter(k => k.need && k.need.stat !== 'orbs' && OB.unlocked(k, me)).length; // earned orbs, for the one that needs a collection
   return me;
 };
@@ -149,10 +165,9 @@ function makeSim(level = OB.level) {
 }
 const list = a => Array.isArray(a) && a.length < 12;
 
-function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[races.get(room).map]); p.q.length = 0; p.ev = []; }
+function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[(p.trial || races.get(room)).map]); p.q.length = 0; p.ev = []; }
 function leave(p) {
-  if (p.still) p.prof.still = p.still = 0;
-  p.spot = null;
+  p.trial = null;
   queue.delete(p);
   const race = races.get(p.room);
   if (race) return finish(race, race.players.find(o => o !== p), false);
@@ -175,6 +190,22 @@ function finish(race, winner, crossed) {
   }
   save();
 }
+// Time trials: a player alone on a race map. The clock counts the steps of their own controls, starting with the first.
+const REC = 4, LONGEST = 18000; // a ghost holds the position every 4 steps; runs over 5 minutes are not kept
+const newRun = (map, id) => ({ map, id, n: 0, at: 0, path: [], x: 0, y: 0, done: false });
+const times = key => Object.entries(db).filter(([, x]) => x.name && x.tt?.[key]).sort(([, a], [, b]) => a.tt[key][0] - b.tt[key][0]);
+const record = (T, at) => { const x = Math.round(at.x), y = Math.round(at.y); T.path.push(x - T.x, y - T.y); T.x = x; T.y = y; }; // each entry is the change since the one before
+function endTrial(p, steps) {
+  const T = p.trial, key = OB.tracks[T.map].name, wall = (Date.now() - T.at) / 1000; T.done = true;
+  // steps are exact, but someone playing in slow motion gets real time instead
+  const time = Math.round((wall > steps / 60 + 1 ? wall : steps / 60) * 1000) / 1000, old = p.prof.tt?.[key]?.[0] ?? null, best = T.n <= LONGEST && (old === null || time < old);
+  if (best) {
+    record(T, p.orb.body.position); (p.prof.tt ||= {})[key] = [time, p.skin];
+    const k = `${key}:${p.id}`; ghosts.set(k, JSON.stringify(T.path)); unsaved.add(k); save();
+  }
+  const all = times(key);
+  p.s.emit('trialend', { id: T.id, time, old, best, place: all.findIndex(([, x]) => x === p.prof) + 1, total: all.length });
+}
 let lastMap = -1;
 function start(a, b) {
   let map;
@@ -192,7 +223,7 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, spot: null, still: 0, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
+  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, id: null, trial: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
@@ -205,7 +236,7 @@ io.on('connection', s => {
     if (prof) {
       const me = stats(prof);
       if (p.prof !== prof) p.open = openSkins(me);
-      p.prof = prof; p.skin = allowed(d.skin, me);
+      p.prof = prof; p.id = sha(d.token); p.skin = allowed(d.skin, me);
       s.emit('you', me);
     }
     if (typeof reply === 'function') reply({ name: prof?.name, error });
@@ -226,6 +257,25 @@ io.on('connection', s => {
   s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); } });
   s.on('queue', () => { if (p.prof && !races.has(p.room)) { leave(p); queue.set(p, Date.now()); } });
   s.on('leave', () => leave(p));
+  const isMap = m => Number.isInteger(m) && m >= 0 && m < OB.tracks.length;
+  // everyone's best times on a map
+  s.on('trials', async (map, reply) => {
+    if (!isMap(map) || typeof reply !== 'function') return;
+    if (p.ready) await p.ready;
+    const key = OB.tracks[map].name, all = times(key), place = all.findIndex(([, x]) => x === p.prof) + 1;
+    const row = ([, x]) => [x.name, ...x.tt[key], isOwner(x), x === p.prof];
+    reply({ total: all.length, place, mine: place ? row(all[place - 1]) : null, rows: all.slice(0, 50).map(row) });
+  });
+  // start a time trial against up to 10 recorded runs
+  s.on('trial', async (d, reply) => {
+    if (!p.prof || !isMap(d?.map) || typeof reply !== 'function') return;
+    const key = OB.tracks[d.map].name, names = Array.isArray(d.names) ? d.names.slice(0, 10) : [], pick = times(key).filter(([, x]) => names.includes(x.name)).slice(0, 10);
+    const runs = await findGhosts(pick.map(([id]) => `${key}:${id}`));
+    if (!players.has(p)) return;
+    leave(p); p.trial = newRun(d.map, d.id); enter(p, `trial:${s.id}`);
+    reply({ map: d.map, best: p.prof.tt?.[key]?.[0] ?? null, ghosts: pick.map(([, x], i) => ({ name: x.name, time: x.tt[key][0], skin: x.tt[key][1], me: x === p.prof, path: runs[i] })) });
+  });
+  s.on('again', id => { if (p.trial) { p.trial = newRun(p.trial.map, id); p.q.length = 0; p.orb.reset(); } });
   s.on('in', m => { if (p.room && m && list(m.k) && list(m.p) && list(m.r) && list(m.a) && p.q.length < 30) p.q.push(m); });
   s.on('chat', t => {
     if (p.room !== 'global' || typeof t !== 'string' || !t.trim() || Date.now() - p.chat < 600) return;
@@ -268,7 +318,6 @@ setInterval(() => {
     const prof = p.prof, today = dayNow(p.tz);
     if (today > (prof.day || 0)) { prof.days = today === prof.day + 1 ? prof.days + 1 : 1; prof.day = today; }
   }
-  for (const p of players) if (p.room === 'global' && p.orb.ground) p.prof.still = ++p.still; // seconds without moving
   if (++ticks % 30 === 0) save();
   // tell players about orbs they just unlocked, and take off any they no longer have (the owner name moved)
   for (const p of players) if (p.prof) {
@@ -297,16 +346,21 @@ setInterval(() => {
     for (const p of players) {
       p.credit = Math.min(10, p.credit + 1); // one input per tick on average, so no speed hacks
       const race = races.get(p.room);
-      if (race && !race.go) { p.q.length = 0; continue; }
-      while (p.room && p.credit >= 1 && p.q.length) {
-        const m = p.q.shift(); p.credit--; p.n = m.n;
+      if ((race && !race.go) || p.trial?.done) { p.q.length = 0; continue; }
+      while (p.room && !p.trial?.done && p.credit >= 1 && p.q.length) {
+        const m = p.q.shift(), was = p.orb.body.position.x; p.credit--; p.n = m.n;
         p.orb.step(OB.toInput(m), p.fx);
         if (p.orb.hook?.t === 1) p.prof.hooks = (p.prof.hooks || 0) + 1; // t is 1 only on the tick it grabs a wall
         if (p.orb.jumped) p.prof.jumps = (p.prof.jumps || 0) + 1;
         const at = p.orb.body.position, v = p.orb.body.velocity;
         if (!p.orb.ground && (!p.orb.hook || Math.hypot(v.x, v.y) > 3)) p.prof.air = (p.prof.air || 0) + 1; // hanging on a rope without swinging doesn't count
-        if (p.room === 'global' && (!p.spot || Math.hypot(at.x - p.spot.x, at.y - p.spot.y) > 1)) { p.spot = { x: at.x, y: at.y }; if (p.still) p.prof.still = p.still = 0; } // moved: start over
         if (p.room === 'global' && !p.prof.secret && OB.within(OB.level.secret, p.orb.body.position)) p.prof.secret = 1;
+        const T = p.trial, end = T && (FINISH || OB.tracks[T.map].finish);
+        if (T) {
+          T.at ||= Date.now(); T.n++;
+          if (T.n % REC === 1 && T.n <= LONGEST) record(T, at);
+          if (at.x > end) endTrial(p, T.n - 1 + Math.max(0, Math.min(1, (end - was) / (at.x - was)))); // to the exact moment they crossed the line
+        }
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);
       }
     }

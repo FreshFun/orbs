@@ -21,6 +21,7 @@
   let layout; // what is printed on this keyboard, if the browser can tell
   const SIGNS = { ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`' };
   const keyName = c => c === 'ShiftLeft' && keys.ShiftLeft === c ? 'Shift' : layout?.get(c)?.toUpperCase() || SIGNS[c] || c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  OB.keyName = keyName;
   let waiting = null; // the normal key whose new key we are waiting for
   const rows = new Map(KEYS.map(([k, label, hint]) => {
     const row = document.createElement('div'), text = document.createElement('span'), b = document.createElement('button');
@@ -51,7 +52,8 @@
   showKeys();
   navigator.keyboard?.getLayoutMap?.().then(m => { layout = m; if (!waiting) showKeys(); }).catch(() => {});
   const setPaused = v => {
-    cancelKey(); paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = $('board').hidden = true; $('home').hidden = false; } input.keys.clear(); held.clear(); $('close').hidden = !v || OB.net.mode === 'practice';
+    cancelKey(); if (v && OB.net.mode === 'trial') OB.net.trial.quit();
+    paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = $('board').hidden = $('trials').hidden = true; $('home').hidden = false; } input.keys.clear(); held.clear(); $('close').hidden = !v || OB.net.mode === 'practice';
     if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); OB.music.sync(); }
   };
   addEventListener('keydown', e => {

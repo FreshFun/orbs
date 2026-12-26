@@ -14,7 +14,7 @@ window.OB = {
 // t = seconds played, w = races won, hooks = times hooked onto a wall, jumps = times jumped, peak = highest rating ever reached,
 // words = words said in Global chat, discord = 1 once they've opened the Discord invite (`link`) from the Orbs screen,
 // days = days played in a row, streak = races won in a row, secret = 1 once they've been to the secret spot (OB.level.secret),
-// air = time spent flying through the air, in 1/60 s, still = seconds they have stayed still in Global without a break,
+// air = time spent flying through the air, in 1/60 s,
 // orbs = how many other orbs they've unlocked (Glass doesn't count, everyone has it).
 // An orb stays unlocked once earned, even if a streak ends or its rule here changes later.
 OB.SKINS = [
@@ -34,7 +34,6 @@ OB.SKINS = [
   { id: 'tao', name: 'Tao Mandalas', img: 'img/tao.png', color: 0xffd23f, glow: true, need: { stat: 'streak', n: 10, unit: ' wins', text: 'Win 10 races in a row' } },
   { id: 'prismatic', name: 'Prismatic', img: 'img/prismatic.webp', icon: 'img/prismatic-icon.webp', frames: 28, ms: 40, color: 0xffb3c7, need: { stat: 'orbs', n: 8, unit: ' orbs', text: 'Unlock 8 other orbs' } },
   { id: 'nebula', name: 'Nebula', img: 'img/nebula.webp', icon: 'img/nebula-icon.webp', frames: 25, ms: 100, color: 0xf53dff, need: { stat: 'air', n: 36000, per: 3600, unit: ' min', text: 'Spend 10 minutes in the air' } },
-  { id: 'cube', name: 'Cube', img: 'img/cube.png', icon: 'img/cube-icon.gif', frames: 13, ms: 90, color: 0xa8e000, need: { stat: 'still', n: 300, per: 60, unit: ' min', text: 'Stay completely still for 5 minutes in Global' } },
   { id: 'bloodlust', name: 'Bloodlust', img: 'img/bloodlust.png', color: 0xff3347, need: { stat: 'days', n: 7, unit: ' days', text: 'Play 7 days in a row' } }
 ];
 // used by the server to decide, and by the menu to show it

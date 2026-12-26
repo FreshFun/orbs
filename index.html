@@ -16,6 +16,14 @@
 <div id="roll" hidden><h2 id="rollTitle"></h2><div id="reel"><div id="strip"></div></div></div>
 <div id="clock" hidden><b id="clockTime"></b><span id="clockNote"></span></div><ol id="pack" hidden></ol>
 <div id="hint" role="status" hidden></div>
+<button id="skipTut" hidden><i></i><span id="skipText"></span></button>
+<div id="tour" role="dialog" aria-labelledby="tourTitle" hidden><div class="glass"><h2 id="tourTitle">You're ready!</h2><p>Here's what everything is:</p>
+<dl><dt>Global</dt><dd>Hang out with everyone who's online. Chat, swing around and explore. No timer and no losing.</dd>
+<dt>Online Race</dt><dd>1v1 against another player on a random map. First to the orange line wins. Winning raises your rank.</dd>
+<dt>Time trials</dt><dd>Pick a map and race the clock. Go solo, or race up to 10 other people's best runs.</dd>
+<dt>Orbs</dt><dd>New looks for your ball. You unlock them by playing, and each one tells you how.</dd>
+<dt>Leaderboard</dt><dd>The top players, and all the ranks you can reach.</dd></dl>
+<small id="tourMore"></small><nav><button id="tourGo" class="skew"><i></i><span>Let's play</span></button></nav></div></div>
 <div id="cd" role="status" hidden><div id="versus"></div><div id="beat"></div></div>
 <div id="chat" class="glass" hidden><div id="log" role="log"></div><input id="say" maxlength="120" placeholder="Press Enter to chat" aria-label="Chat" autocomplete="off" enterkeyhint="send"></div>
 <button id="menuBtn" title="Esc also opens the menu">☰ Menu</button>
@@ -39,10 +47,10 @@
 <input id="name" maxlength="16" placeholder="Username" aria-label="Username">
 <nav id="online"><button id="global" class="skew"><i></i><span>Global</span></button><button id="spark" class="skew"><i></i><span>Online Race</span></button><button id="trialsTab" class="skew"><i></i><span>Time trials</span></button></nav>
 <nav><button id="orbsTab" class="skew"><i></i><span>Orbs</span></button><button id="ranks" class="skew"><i></i><span>Leaderboard</span></button><button id="settings" class="skew"><i></i><span>Settings</span></button></nav>
-<div id="opts" hidden><button id="shake">Screen shake: on</button><button id="mute">Sound: on</button><label id="music">Music <input type="range" id="song" min="0" max="100" aria-label="Music volume"><b id="songNow"></b></label>
+<div id="opts" hidden><button id="shake">Screen shake: on</button><button id="mute">Sound: on</button><button id="tutorialBtn">Play tutorial</button><label id="music">Music <input type="range" id="song" min="0" max="100" aria-label="Music volume"><b id="songNow"></b></label>
 <div class="controls"><h3>Controls</h3>
 <div class="kb"><p id="keyNote" role="status"></p><div id="keys"></div><button id="keysReset">Reset keys to normal</button><p>Holding the mouse button also grapples (aim with the mouse).<br>Esc or the Menu button at the top right opens the menu.</p></div>
-<p class="tc">◀ ▶: roll<br>Jump and Boost: right side<br>Touch and hold the level: grapple<br>▲ / ▼: reel in / out<br>Hold ▼: drift<br>Hold Jump while falling: glide in Global<br>↻: reset<br>☰: menu</p></div></div>
+<p class="tc">◀ ▶: roll<br>Jump and Boost: right side<br>Touch and hold the level: grapple<br>▲ / ▼: reel in / out<br>Hold ▲ or ▼ while you boost: boost up or down<br>Hold ▼: drift<br>Hold Jump while falling: glide in Global<br>↻: reset<br>☰: menu</p></div></div>
 <p id="status" role="status"></p>
 </div>
 <section id="board" hidden><h2>Leaderboard</h2><div class="cols"><div><h3>Highest ranked</h3><ol id="topRank"></ol></div><div><h3>Most time played</h3><ol id="topTime"></ol></div></div><p id="mine"></p>
@@ -71,7 +79,7 @@
 <script src="js/music.js"></script>
 <script src="js/net.js"></script>
 <script src="js/trials.js"></script>
-<script src="js/hints.js"></script>
+<script src="js/tutorial.js"></script>
 <script src="js/main.js"></script>
 <script src="js/ui.js"></script>
 </body>

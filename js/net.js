@@ -140,23 +140,23 @@
   $('again').onclick = () => { closeAfter(); $('spark').click(); };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !$('after').hidden && Date.now() > openAt) closeAfter(); });
 
-  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' ? net.map : null); window.__orb.reset(); OB.music.sync(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.tutorial?.show(m === 'tutorial'); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
 
+  const online = () => net.mode !== 'practice' && net.mode !== 'tutorial'; // the server is running this too
   const net = OB.net = {
     mode: 'practice', frozen: false, off: { x: 0, y: 0 },
     tick(input) {
       if (this.mode === 'trial' && !this.trial.tick(input)) return false;
       if (this.frozen) return false;
-      if (this.mode !== 'practice') OB.hints.tick(input);
-      if (this.mode !== 'practice') socket.emit('in', sent = { n: ++seq, k: [...input.keys], p: [...input.pressed], r: [...input.up], a: [input.aim.x, input.aim.y] });
+      if (online()) socket.emit('in', sent = { n: ++seq, k: [...input.keys], p: [...input.pressed], r: [...input.up], a: [input.aim.x, input.aim.y] });
       return true;
     },
-    after(orb) { if (this.mode !== 'practice') hist.set(seq, { input: sent, orb: orb.save() }); if (this.mode === 'trial') this.trial.after(orb); },
+    after(orb) { if (this.mode === 'tutorial') this.tutorial.after(orb); if (online()) hist.set(seq, { input: sent, orb: orb.save() }); if (this.mode === 'trial') this.trial.after(orb); },
     draw(scene) {
       if (socket && stage !== scene) { stage = scene; scene.game.events.on('postrender', place); }
       layer ||= scene.add.graphics().setDepth(6); layer.clear();
-      OB.hints.draw((this.mode === 'global' || this.mode === 'trial') && !this.frozen); this.trial?.draw(scene);
-      if (this.mode === 'spark' || this.mode === 'trial') layer.lineStyle(4, 0xffb36b, .8).lineBetween(OB.tracks[this.map].finish, 30, OB.tracks[this.map].finish, 1200);
+      this.tutorial?.draw(); this.trial?.draw(scene);
+      if (scene.track.finish) layer.lineStyle(4, 0xffb36b, .8).lineBetween(scene.track.finish, 30, scene.track.finish, 1200);
       const live = new Set();
       for (const [id, x, y, s, name, hx, hy, vx, vy, angle, boss] of others) {
         
@@ -228,7 +228,8 @@
     if (net.mode !== 'spark') { if (net.mode === 'global') line(text); return; } // already left the race for something else
     setMode('practice'); msg(''); OB.pause(); $('status').textContent = text; after(d);
   });
-  socket.on('disconnect', () => { closeAfter(); if (window.__orb) { setMode('practice'); OB.pause(); } search(false); $('count').textContent = 'Players online: –'; view('home'); $('status').textContent = 'Lost the server connection.'; });
+  // the tutorial works without a server, so losing it doesn't end that
+  socket.on('disconnect', () => { closeAfter(); if (window.__orb && net.mode !== 'tutorial') { setMode('practice'); OB.pause(); } search(false); $('count').textContent = 'Players online: –'; view('home'); $('status').textContent = 'Lost the server connection.'; });
   socket.on('fx', (id, events) => {
     const o = seen.get(id);
     if (!o || document.hidden || net.mode === 'practice') return;
@@ -239,7 +240,7 @@
     }
   });
   socket.on('snap', ({ me, others: list }) => {
-    if (net.mode === 'practice') return;
+    if (!online()) return;
     others = list;
     const h = hist.get(me.n)?.orb, s = me.orb, orb = window.__orb;
     if (!h) return;
@@ -304,7 +305,7 @@
   };
   socket.on('connect', () => socket.emit('who', token)); // coming back: fetch saved progress
   socket.on('you', v => {
-    me = v; owner = v.owner; $('name').classList.toggle('boss', !!owner); if (v.hooks > 4 || v.w) OB.hints.skip();
+    me = v; owner = v.owner; $('name').classList.toggle('boss', !!owner);
     if (!OB.unlocked(skin, me)) skin = OB.SKINS[0];
     wear(); showRanks();
   });

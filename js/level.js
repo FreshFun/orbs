@@ -40,6 +40,16 @@ OB.level = (() => {
     secret: [6350, 420, 390, 175]
   };
 })();
+// The tutorial map: a wall to jump, a gap to boost over, a wall too high to jump, so you boost up, and a gap to swing across. They are low enough for a quick tap of jump. The ledge before each gap stops
+// people for a moment, so they can read the tip. steps: where each part ends (see js/tutorial.js).
+OB.lesson = {
+  color: 0x6fe7ff, w: 6800, h: 1400, spawn: { x: 250, y: 1100 }, finish: 6400, drag: .03, steps: [700, 1060, 2760, 3400, 5830],
+  solids: [[3400, 0, 6800, 60], [0, 650, 80, 1300], [6800, 650, 80, 1300],
+    [1000, 1240, 2000, 80], [3710, 1240, 1980, 80], [6300, 1240, 1000, 80], // floor between the gaps
+    [1000, 1175, 70, 50], [1850, 1175, 300, 50], [3400, 1107, 300, 186], [4550, 1175, 300, 50], [5280, 800, 900, 50]],
+  pits: [[2000, 2720, 1600], [4700, 5800, 4300]], // [from, to, where you come back]
+  signs: [[1000, 1040, 'JUMP'], [2360, 880, 'BOOST'], [3400, 860, 'BOOST UP'], [5250, 690, 'HOOK'], [6560, 900, 'FINISH']]
+};
 OB.within = ([x, y, w, h], p) => Math.abs(p.x - x) < w / 2 && Math.abs(p.y - y) < h / 2;
 // Race maps: a start, a run of sections, then the finish. Floor top is y = 1200.
 // Add a map with a name, a color and a list of sections.

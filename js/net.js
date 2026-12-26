@@ -4,7 +4,7 @@
   const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   let skin = OB.SKINS.find(s => s.id === get('skin')) || OB.SKINS[0], seq = 0, others = [], layer, stage, searching = false;
-  let owner = false, me = null, selfTag, pinged = 0; // me: this player's saved progress, sent by the server
+  let owner = false, me = null, pinged = 0; // me: this player's saved progress, sent by the server
   const pic = (src, className, alt) => Object.assign(new Image(), { src, className, alt });
   document.documentElement.style.setProperty('--boss', OB.nameColor(true));
   const nameTag = (name, boss) => Object.assign(document.createElement('b'), { textContent: name, className: boss ? 'person boss' : 'person' }); // white, or the owner's blue
@@ -140,7 +140,7 @@
   $('again').onclick = () => { closeAfter(); $('spark').click(); };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !$('after').hidden && Date.now() > openAt) closeAfter(); });
 
-  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.tutorial?.show(m === 'tutorial'); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.tutorial?.show(m === 'tutorial'); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
 
   const online = () => net.mode !== 'practice' && net.mode !== 'tutorial'; // the server is running this too
   const net = OB.net = {
@@ -184,11 +184,7 @@
         if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }
       for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); o.ball.destroy(); o.badge?.destroy(); seen.delete(id); }
-      if (owner && net.mode !== 'practice') {
-        const q = scene.orb.view || scene.orb.body.position;
-        selfTag ||= scene.add.image(0, 0, 'ownerTag').setDisplaySize(80, 20).setDepth(8);
-        selfTag.setPosition(q.x, q.y - 38);
-      }
+
     }
   };
 
@@ -288,18 +284,28 @@
       if (!t.stack.children.length) { t.box.remove(); talks.delete(id); continue; }
       const mine = id === socket.id, o = mine ? stage.orb.view || stage.orb.body.position : seen.get(id);
       t.box.hidden = !o; if (!o) continue;
-      const up = mine && !owner ? 34 : 56; // above the ball, or above the name when there is one
+      const up = mine ? 34 : 56; // above the ball, or above the name: you don't see your own
       t.box.style.transform = `translate(${((o.x - cam.worldView.x) * cam.zoom).toFixed(1)}px,${((o.y - up - cam.worldView.y) * cam.zoom).toFixed(1)}px)`;
     }
   };
 
   let fade = [];
-  const wake = () => { fade.forEach(clearTimeout); $('chat').classList.remove('quiet', 'gone'); fade = [setTimeout(() => $('chat').classList.add('quiet'), 8000), setTimeout(() => $('chat').classList.add('gone'), 40000)]; };
+  const wake = () => { fade.forEach(clearTimeout); $('chat').classList.remove('quiet', 'gone'); fade = [setTimeout(() => $('chat').classList.add('quiet'), 8000), setTimeout(() => { $('chat').classList.add('gone'); newest(); }, 40000)]; };
+  const newest = () => { $('log').scrollTop = $('log').scrollHeight; };
+  // The mouse wheel over the chat scrolls back to older messages. The chat lets clicks through to the game, so the wheel is
+  // caught here instead (while typing, and on phones, the browser scrolls it by itself)
+  addEventListener('wheel', e => {
+    if (net.mode !== 'global' || !$('menu').hidden || e.ctrlKey) return;
+    const box = $('chat').getBoundingClientRect(), log = $('log');
+    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return;
+    wake(); if (!log.contains(e.target)) log.scrollTop += e.deltaY * (e.deltaMode ? 24 : 1);
+  }, { passive: true });
+  $('log').addEventListener('touchmove', () => wake(), { passive: true });
   const line = (text, name, boss) => {
     const d = document.createElement('div'), log = $('log'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 30; d.className = name ? 'pop' : 'pop note';
     if (boss) d.append(pic('img/owner.png', 'owner', 'Owner'));
     if (name) d.append(nameTag(name + ': ', boss));
-    d.append(text); log.append(d); while (log.children.length > 60) log.firstChild.remove();
+    d.append(text); log.append(d); while (log.children.length > 200) { const h = log.scrollHeight; log.firstChild.remove(); if (!low) log.scrollTop -= h - log.scrollHeight; } // what they are reading stays in place
     if (low) log.scrollTop = log.scrollHeight; // don't jump down while someone is reading older messages
     wake();
   };
@@ -319,7 +325,7 @@
   socket.on('typing', ({ id, on }) => { if (net.mode === 'global') dots(id, on); });
   socket.on('chat', ({ id, name, text, owner: boss }) => {
     if (net.mode !== 'global') return;
-    bubble(id, text); line(text, name, boss);
+    bubble(id, text); line(text, name, boss); if (id === socket.id) newest();
   });
   const typing = on => {
     if (net.mode !== 'global') return;

@@ -9,6 +9,14 @@ const clean = t => {
   const joined = t.replace(/\b\w(?:[ ._-]+\w\b){2,}/g, m => matcher.hasMatch(m.replace(/[ ._-]+/g, '')) ? '****' : m);
   return censor.applyTo(joined, matcher.getAllMatches(joined));
 };
+// Telling someone to kill themselves is never sent at all, also with spaces, stretched letters or numbers in it. Whole words
+// only, so "skyscraper" and "kill us" are fine. Every repeat here ends at a different letter, so long messages stay fast.
+const KYS = /(?<![a-z])k+[^a-z]*y+[^a-z]*[s5$]+(?![a-z])/;
+const KILL = /(?<![a-z])k+[^a-z]*[il](?:[il]|[^a-z])*(?:y|u+[^a-z]*r)(?:[yourah]|[^a-z])*s+[^a-z]*(?:e+[^a-z]*)?l+[^a-z]*[fv]+(?!ish)/;
+const cruel = t => {
+  const low = String(t || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase(), read = low.replace(/[01!|345$@7]/g, d => ({ 0: 'o', 1: 'i', '!': 'i', '|': 'i', 3: 'e', 4: 'a', 5: 's', $: 's', '@': 'a', 7: 't' })[d]);
+  return KYS.test(low) || KILL.test(low) || KILL.test(read);
+};
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 // the owner password lives only in the server's environment, never in the code
 const OWNER = process.env.OWNER_KEY ? sha(process.env.OWNER_KEY.trim()) : null;
@@ -135,7 +143,7 @@ function claim(id, raw) {
   const prof = db[id] || { r: 1000, w: 0, l: 0 };
   let name = String(raw || '').replace(/[^\w -]/g, '').trim().slice(0, 16);
   if (!fold(name)) name = prof.name || spare();
-  if (/owner/i.test(name) || matcher.hasMatch(name)) return { error: 'Pick a different username' };
+  if (/owner/i.test(name) || matcher.hasMatch(name) || cruel(name)) return { error: 'Pick a different username' };
   const k = fold(name), mine = fold(OWNER_NAME), others = Object.keys(db).filter(o => o !== id).map(o => db[o]);
   const taken = { error: `"${name}" is taken. Pick another username.` };
   if (k.includes(mine) && !prof.holder) {
@@ -299,6 +307,7 @@ io.on('connection', s => {
       p.prof.holder = true; p.prof.name = OWNER_NAME; save();
       s.emit('you', stats(p.prof)); s.emit('named', OWNER_NAME); return s.emit('notice', `You are ${OWNER_NAME} now`);
     }
+    if (cruel(text)) return s.emit('notice', "You can't say that here.");
     p.prof.words = (p.prof.words || 0) + (text.slice(0, 120).match(/\S*[\p{L}\p{N}]\S*/gu) || []).length; // every word said counts
     io.to('global').emit('chat', { id: s.id, name: p.prof.name, owner: isOwner(p.prof), text: clean(text.slice(0, 120)) });
   });

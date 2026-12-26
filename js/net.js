@@ -6,6 +6,8 @@
   let skin = OB.SKINS.find(s => s.id === get('skin')) || OB.SKINS[0], seq = 0, others = [], layer, stage, searching = false;
   let owner = false, me = null, selfTag, pinged = 0; // me: this player's saved progress, sent by the server
   const pic = (src, className, alt) => Object.assign(new Image(), { src, className, alt });
+  document.documentElement.style.setProperty('--boss', OB.nameColor(true));
+  const nameTag = (name, boss) => Object.assign(document.createElement('b'), { textContent: name, className: boss ? 'person boss' : 'person' }); // white, or the owner's blue
   let sent; // the controls sent for the current tick
   const silent = { sound() {}, burst() {}, impact() {}, boost() {} };
   const hist = new Map(), seen = new Map(), talks = new Map(), socket = window.io ? io() : null;
@@ -93,8 +95,8 @@
     if (fx && !calm()) { fx.punch = force * .7; if (fx.shakeOn) fx.scene.cameras.main.shake(140 + force * 50, .002 * force); }
   };
   const versus = d => {
-    const side = (name, i, cls) => { const e = document.createElement('div'), n = document.createElement('b'), k = document.createElement('small'); e.className = cls; n.textContent = name; k.textContent = OB.RANKS[i].name; e.append(badge(i), n, k); return e; }, x = document.createElement('i');
-    x.textContent = 'VS'; $('versus').replaceChildren(side($('name').value || 'You', OB.rankOf(me?.r ?? 1000), 'left'), x, side(d.vs, tierOf(d.rank), 'right'));
+    const side = (name, i, cls, boss) => { const e = document.createElement('div'), n = nameTag(name, boss), k = document.createElement('small'); e.className = cls; k.textContent = OB.RANKS[i].name; e.append(badge(i), n, k); return e; }, x = document.createElement('i');
+    x.textContent = 'VS'; $('versus').replaceChildren(side($('name').value || 'You', OB.rankOf(me?.r ?? 1000), 'left', owner), x, side(d.vs, tierOf(d.rank), 'right', d.owner));
   };
   // After a race: the rating counts up or down, the bar fills or drains, and the badge changes with the rank
   let showing = 0, openAt = 0; // showing: goes up whenever the screen opens or closes, which stops an older animation
@@ -119,7 +121,7 @@
       if (up) [523, 659, 784, 1047].forEach((f, k) => setTimeout(() => snd(f * 1.5, .3, 'triangle', .09), k * 80)); else { snd(150, .7, 'sawtooth', .12); snd(70, .8, 'sine', .3); }
     };
     $('after').className = d.won ? 'won' : 'lost'; $('afterTitle').textContent = d.won ? 'Victory' : 'Defeat'; $('afterNote').textContent = '';
-    $('afterInfo').textContent = `vs ${net.vs} ${d.forfeit ? 'by forfeit' : 'in ' + d.time + 's'}`;
+    $('afterInfo').replaceChildren('vs ', nameTag(net.vs, net.vsOwner), d.forfeit ? ' by forfeit' : ` in ${d.time}s`);
     $n.lastElementChild.textContent = (d.delta > 0 ? '+' : d.delta < 0 ? '−' : '±') + Math.abs(d.delta);
     $('afterBadge').replaceChildren(); wear(tier); $('afterBar').firstElementChild.style.width = d.won ? 0 : paint(from) + '%'; paint(from);
     $('after').hidden = false; $('after').focus({ preventScroll: true });
@@ -173,6 +175,7 @@
           o.badge.setPosition(o.x - w / 2 + 40, o.y - 36); o.label.x = o.x + w / 2 - o.label.width / 2;
         }
         o.badge?.setVisible(!!boss);
+        if (o.boss !== !!boss) o.label.setColor(OB.nameColor(o.boss = !!boss));
         OB.dress(o.face, s, scene.time.now);
         o.roll = (o.roll ?? angle) + (angle - (o.roll ?? angle)) * .35;
         OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll);
@@ -192,11 +195,11 @@
   const view = v => { for (const id of ['home', 'orbs', 'board', 'trials']) $(id).hidden = id !== v; };
   $('orbsTab').onclick = () => { socket?.emit('who', token); view('orbs'); };
   $('back').onclick = $('boardBack').onclick = () => view('home');
-  OB.ui = { socket, hello, closeAfter, setMode, view, stopRoll, later, beat, snd, pic, mapCard: card, forget: () => hist.clear() }; // for trials.js
+  OB.ui = { socket, hello, closeAfter, setMode, view, stopRoll, later, beat, snd, pic, nameTag, mapCard: card, forget: () => hist.clear() }; // for trials.js
   if (!socket) { $('global').onclick = $('spark').onclick = $('ranks').onclick = () => { $('status').textContent = 'Online play needs the game server. Run it from the source zip (see README).'; }; return; }
 
-  // the Race button doubles as "Cancel" while matchmaking
-  const search = v => { searching = v; $('spark').querySelector('span').textContent = v ? 'Cancel' : 'Race'; $('status').textContent = v ? 'Searching for an opponent…' : ''; };
+  // the Online Race button doubles as "Cancel" while matchmaking
+  const search = v => { searching = v; $('spark').querySelector('span').textContent = v ? 'Cancel' : 'Online Race'; $('status').textContent = v ? 'Searching for an opponent…' : ''; };
   OB.ui.search = search;
   $('name').onchange = () => hello();
   socket.on('named', n => { $('name').value = n; put('name', n); });
@@ -210,18 +213,18 @@
     const li = document.createElement('li'), v = document.createElement('span');
     v.textContent = value; if (boss) li.append(pic('img/diamond.png', 'gem', 'Owner'));
     if (tier >= 0 && tier !== false) v.prepend(pic(badges[tier], 'gem', ''));
-    li.append(name, v); return li;
+    li.append(nameTag(name, boss), v); return li;
   }));
   $('ranks').onclick = () => { hello(); view('board'); $('mine').textContent = 'Loading…'; socket.emit('board'); };
   socket.on('board', d => { fill('topRank', d.ranked); fill('topTime', d.time); $('mine').textContent = d.mine; });
   socket.on('count', n => $('count').textContent = 'Players online: ' + n);
   socket.on('race', d => {
-    closeAfter(); search(false); net.map = d.map; net.vs = d.vs; setMode('spark'); net.frozen = true; msg(''); OB.resume(); roll(d.map); versus(d);
+    closeAfter(); search(false); net.map = d.map; net.vs = d.vs; net.vsOwner = d.owner; setMode('spark'); net.frozen = true; msg(''); OB.resume(); roll(d.map); versus(d);
     ['3', '2', '1'].forEach((text, i) => later(() => beat(text), OB.MAP_ROLL + i * 1000));
   });
   socket.on('go', () => { net.frozen = false; stopRoll(); beat('GO!', 'Race to the orange line'); later(() => { $('cd').hidden = true; }, 1300); });
   socket.on('end', d => {
-    const text = `${d.won ? 'You won' : 'You lost'} ${d.forfeit ? 'by forfeit' : 'in ' + d.time + 's'}. ${d.rank} ${d.r} (${d.delta > 0 ? '+' : ''}${d.delta}). Press Race to race again.`;
+    const text = `${d.won ? 'You won' : 'You lost'} ${d.forfeit ? 'by forfeit' : 'in ' + d.time + 's'}. ${d.rank} ${d.r} (${d.delta > 0 ? '+' : ''}${d.delta}). Press Online Race to race again.`;
     if (net.mode !== 'spark') { if (net.mode === 'global') line(text); return; } // already left the race for something else
     setMode('practice'); msg(''); OB.pause(); $('status').textContent = text; after(d);
   });
@@ -288,22 +291,20 @@
       t.box.style.transform = `translate(${((o.x - cam.worldView.x) * cam.zoom).toFixed(1)}px,${((o.y - up - cam.worldView.y) * cam.zoom).toFixed(1)}px)`;
     }
   };
-  // every player gets their own name color, the same one for everybody
-  const NAMES = ['#ff7b72', '#5cc8ff', '#5ee08a', '#c79bff', '#ffb066', '#ffe066', '#ff9ad5', '#7ff0e0'];
-  const tint = name => NAMES[[...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % NAMES.length];
+
   let fade = [];
   const wake = () => { fade.forEach(clearTimeout); $('chat').classList.remove('quiet', 'gone'); fade = [setTimeout(() => $('chat').classList.add('quiet'), 8000), setTimeout(() => $('chat').classList.add('gone'), 40000)]; };
   const line = (text, name, boss) => {
     const d = document.createElement('div'), log = $('log'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 30; d.className = name ? 'pop' : 'pop note';
     if (boss) d.append(pic('img/owner.png', 'owner', 'Owner'));
-    if (name) { const b = document.createElement('b'); b.textContent = name + ': '; b.style.color = tint(name); d.append(b); }
+    if (name) d.append(nameTag(name + ': ', boss));
     d.append(text); log.append(d); while (log.children.length > 60) log.firstChild.remove();
     if (low) log.scrollTop = log.scrollHeight; // don't jump down while someone is reading older messages
     wake();
   };
   socket.on('connect', () => socket.emit('who', token)); // coming back: fetch saved progress
   socket.on('you', v => {
-    me = v; owner = v.owner; if (v.hooks > 4 || v.w) OB.hints.skip();
+    me = v; owner = v.owner; $('name').classList.toggle('boss', !!owner); if (v.hooks > 4 || v.w) OB.hints.skip();
     if (!OB.unlocked(skin, me)) skin = OB.SKINS[0];
     wear(); showRanks();
   });

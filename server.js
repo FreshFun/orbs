@@ -122,7 +122,7 @@ const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
 const dayNow = (tz = 0) => Math.floor((Date.now() - tz * 60000) / 86400000); // tz: minutes behind UTC, so days change at the player's midnight
 const stats = prof => {
-  const me = { owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
+  const me = { owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, sky: prof?.tt?.Skyline?.[0] < OB.SKY ? 1 : 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
   me.orbs = OB.SKINS.filter(k => k.need && k.need.stat !== 'orbs' && OB.unlocked(k, me)).length; // earned orbs, for the one that needs a collection
   return me;
 };
@@ -227,7 +227,7 @@ function start(a, b) {
     queue.delete(p); if (p.room) p.s.leave(p.room);
     enter(p, race.id);
     const o = p === a ? b : a;
-    p.s.emit('race', { vs: o.prof.name, rank: rank(o.prof.r), map });
+    p.s.emit('race', { vs: o.prof.name, owner: isOwner(o.prof), rank: rank(o.prof.r), map });
   }
   setTimeout(() => { if (races.has(race.id)) { race.go = Date.now(); io.to(race.id).emit('go'); } }, OB.MAP_ROLL + 3000);
 }
@@ -283,7 +283,7 @@ io.on('connection', s => {
     const runs = await findGhosts(pick.map(([id]) => `${key}:${id}`));
     if (!players.has(p)) return;
     leave(p); p.trial = newRun(d.map, d.id); enter(p, `trial:${s.id}`);
-    reply({ map: d.map, best: p.prof.tt?.[key]?.[0] ?? null, ghosts: pick.map(([, x], i) => ({ name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, path: runs[i] })) });
+    reply({ map: d.map, best: p.prof.tt?.[key]?.[0] ?? null, ghosts: pick.map(([, x], i) => ({ name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, owner: isOwner(x), path: runs[i] })) });
   });
   s.on('again', id => { if (p.trial) { p.trial = newRun(p.trial.map, id); p.q.length = 0; p.orb.reset(); } });
   s.on('in', m => { if (p.room && m && list(m.k) && list(m.p) && list(m.r) && list(m.a) && p.q.length < 30) p.q.push(m); });

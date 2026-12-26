@@ -37,4 +37,5 @@ OB.RANKS = [
   { name: 'Diamond', from: 1600 }, { name: 'Opal', from: 1750 }, { name: 'Grandmaster', from: 1900 }
 ];
 OB.rankOf = r => Math.max(0, OB.RANKS.filter(k => r >= k.from).length - 1); // index into OB.RANKS
+OB.MUSIC = .3; // how loud the Global song is, 0 to 1
 OB.MAP_ROLL = 3500; // ms the Race map roll takes before the countdown (not ROLL: that is the rolling friction above)

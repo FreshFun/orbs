@@ -81,7 +81,7 @@
     later(() => { strip.children[stop].classList.add('won'); $('rollTitle').textContent = OB.tracks[chosen].name; }, OB.MAP_ROLL - 900);
     later(() => { $('roll').hidden = true; }, OB.MAP_ROLL);
   };
-  const setMode = m => { stopRoll(); net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark' ? net.map : null); window.__orb.reset(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.frozen = false; others = []; hist.clear(); for (const b of bubbles.values()) b.text.destroy(); bubbles.clear(); selfTag?.destroy(); selfTag = null; $('chat').hidden = m !== 'global'; OB.setTrack(m === 'spark' ? net.map : null); window.__orb.reset(); OB.music.sync(); };
 
   const net = OB.net = {
     mode: 'practice', frozen: false, off: { x: 0, y: 0 },

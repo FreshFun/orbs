@@ -9,7 +9,7 @@
   let paused = true, orb, fx;
   const setPaused = v => {
     paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = $('board').hidden = true; $('home').hidden = false; } input.keys.clear(); held.clear(); $('close').hidden = !v || OB.net.mode === 'practice';
-    if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); }
+    if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); OB.music.sync(); }
   };
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
@@ -141,5 +141,6 @@
   OB.resume = () => setPaused(false); OB.pause = () => setPaused(true); OB.input = input;
   $('settings').onclick = () => { $('opts').hidden = !$('opts').hidden; };
   $('shake').onclick = e => { fx.shakeOn = !fx.shakeOn; e.target.textContent = 'Screen shake: ' + (fx.shakeOn ? 'on' : 'off'); };
-  $('mute').onclick = e => { fx.muted = !fx.muted; e.target.textContent = 'Sound: ' + (fx.muted ? 'off' : 'on'); };
+  $('mute').onclick = e => { fx.muted = !fx.muted; e.target.textContent = 'Sound: ' + (fx.muted ? 'off' : 'on'); OB.music.sync(); };
+  $('song').onclick = e => { fx.noMusic = !fx.noMusic; e.target.textContent = 'Music: ' + (fx.noMusic ? 'off' : 'on'); OB.music.sync(); };
 })();

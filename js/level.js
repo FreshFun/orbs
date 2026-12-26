@@ -35,6 +35,7 @@ OB.level = (() => {
       [3530, 1485, 240, 1690, 'wind', 16], [w - 130, 1360, 180, 1660, 'wind', 32], [130, 1360, 180, 1660, 'wind', 32]
     ],
     signs: [[3530, 2380, 'THE PLAZA'], [1750, 2250, 'SWING GARDEN'], [3530, 560, 'SKY DECK'], [4330, 1080, 'BIG SLIDE'], [6350, 2250, 'SPEEDWAY']],
+    chess: { x: 4200, y: 2480, seats: [{ x: 4108, y: 2418 }, { x: 4292, y: 2418 }] }, // the table stands on the floor; seats: where each ball sits
     tint: x => x < 640 || x > w - 640 ? 0x6fe7ff : x < 2950 ? 0x6dffb0 : x < 4250 ? 0x6fe7ff : x < 5650 ? 0xffd36b : 0xb18cff, // outline color by area
     fakes: [[6350, 420, 520, 300]], // drawn like a solid block, but only the hidden walls above are really there
     secret: [6350, 420, 390, 175]

@@ -10,14 +10,16 @@ OB.Orb = class {
   }
   reset(at = this.level.spawn) {
     this.M.Body.setPosition(this.body, at); this.M.Body.setVelocity(this.body, { x: 0, y: 0 });
-    Object.assign(this, { energy: 100, drift: 0, coyote: 0, buffer: 0, hook: null, ground: null, touching: new Set(), angle: 0, spin: 0, face: 1, drifting: false });
+    Object.assign(this, { energy: 100, drift: 0, coyote: 0, buffer: 0, hook: null, ground: null, touching: new Set(), angle: 0, spin: 0, face: 1, drifting: false, seat: null });
   }
+  // at the chess table: stay put, whatever the controls say, until seat is null again
+  sit(at) { this.reset(at); this.seat = { x: at.x, y: at.y }; }
   // everything step() depends on, as plain data, so the server can send it and the client can rewind to it
   save() {
     const { position: p, velocity: v } = this.body, at = s => this.solids.indexOf(s), g = this.ground;
     return {
       x: p.x, y: p.y, vx: v.x, vy: v.y, energy: this.energy, drift: this.drift, coyote: this.coyote, buffer: this.buffer,
-      face: this.face, angle: this.angle, spin: this.spin, drifting: this.drifting, hook: this.hook && { ...this.hook },
+      face: this.face, angle: this.angle, spin: this.spin, drifting: this.drifting, seat: this.seat && { ...this.seat }, hook: this.hook && { ...this.hook },
       ground: g && { s: at(g.s), nx: g.nx, ny: g.ny }, touching: [...this.touching].map(at)
     };
   }
@@ -55,6 +57,7 @@ OB.Orb = class {
   }
   step(input, fx) {
     this.jumped = false; // true only on a tick that jumps, so the server can count them
+    if (this.seat) { this.M.Body.setPosition(this.body, this.seat); this.M.Body.setVelocity(this.body, { x: 0, y: 0 }); return; }
     if (input.hit('KeyR')) this.reset();
     const C = OB, b = this.body, p = b.position;
     let vx = b.velocity.x, vy = b.velocity.y;

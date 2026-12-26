@@ -27,10 +27,10 @@ const isOwner = prof => !!prof?.holder && prof.name === OWNER_NAME;
 const fold = n => String(n || '').toLowerCase().replace(/[013457]/g, d => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' })[d]).replace(/[^a-z0-9]/g, '');
 const spare = () => `Orb${crypto.randomInt(10000, 100000)}`;
 global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
-['config', 'level', 'orb'].forEach(f => require(`./js/${f}.js`));
+['config', 'level', 'orb', 'chess'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 0; // FINISH overrides every map, for testing
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/tutorial.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
@@ -171,11 +171,21 @@ function makeSim(level = OB.level) {
   const solids = level.solids.map(([x, y, w, h, deg = 0, slick]) => ({ slick, body: add(Matter.Bodies.rectangle(x, y, w, h, { isStatic: true, angle: deg * Math.PI / 180, friction: 0 })) }));
   return new OB.Orb({ matter: { add: { circle: (x, y, r, o) => add(Matter.Bodies.circle(x, y, r, o)) }, world: { step: d => Matter.Engine.update(engine, d) } } }, solids, level);
 }
+// /players: everyone online, grouped by what they are doing. The tutorial runs in the player's own browser, so it looks like the menu from here
+const doing = p => {
+  const race = races.get(p.room);
+  return p.seat >= 0 ? 'Global, at the chess table' : p.room === 'global' ? 'Global' : race ? `Online Race, ${OB.tracks[race.map].name}` : p.trial ? `Time trials, ${OB.tracks[p.trial.map].name}` : queue.has(p) ? 'Looking for a race' : 'Menu or tutorial';
+};
+const whoIsOn = () => {
+  const places = new Map();
+  for (const p of players) { const at = doing(p); places.set(at, [...(places.get(at) || []), (p.prof || p.known)?.name || 'new player']); }
+  return [`${players.size} online`, ...[...places].sort(([a], [b]) => a.localeCompare(b)).map(([at, names]) => `${at} (${names.length}): ${names.sort((a, b) => a.localeCompare(b)).join(', ')}`)];
+};
 const list = a => Array.isArray(a) && a.length < 12;
 
 function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[(p.trial || races.get(room)).map]); p.q.length = 0; p.ev = []; }
 function leave(p) {
-  p.trial = null;
+  p.trial = null; stand(p);
   queue.delete(p);
   const race = races.get(p.room);
   if (race) return finish(race, race.players.find(o => o !== p), false);
@@ -198,6 +208,50 @@ function finish(race, winner, crossed) {
   }
   save();
 }
+// The chess table in Global: two seats, and a game starts when both are taken. The rules are in js/chess.js.
+const C = OB.chess, CHESS_TIME = 600000, FIRST = 60000; // 10 minutes each; whoever doesn't make their first move within a minute loses the seat
+const table = { seats: [null, null], game: null }; // game: { s: position, white: which seat plays white, clock, at, count, last, seen, over, again }
+const mover = g => g.s.turn === 'w' ? g.white : 1 - g.white; // the seat whose turn it is
+const spent = g => g.over ? 0 : Date.now() - g.at;
+const tableView = () => {
+  const g = table.game, clock = g && g.clock.map((ms, i) => Math.max(0, ms - (i === mover(g) ? spent(g) : 0)));
+  return { seats: table.seats.map(p => p && { id: p.s.id, name: p.prof.name, owner: isOwner(p.prof) }), game: g && { at: C.write(g.s), white: g.white, clock, last: g.last, over: g.over, again: g.again } };
+};
+const showTable = () => io.to('global').emit('chess', tableView());
+const newGame = white => { table.game = { s: C.parse(C.START), white, clock: [CHESS_TIME, CHESS_TIME], at: Date.now(), count: 0, last: null, seen: {}, over: null, again: [false, false] }; };
+// winner: a seat, or null for a draw
+const endGame = (winner, why) => { const g = table.game; g.clock[mover(g)] = Math.max(0, g.clock[mover(g)] - spent(g)); g.over = { winner, why, name: winner === null ? null : table.seats[winner].prof.name }; g.at = Date.now(); };
+function sit(p, i) {
+  const at = OB.level.chess.seats[i], b = p.orb.body.position;
+  if (p.room !== 'global' || p.seat >= 0 || table.seats[i] || Math.hypot(b.x - at.x, b.y - at.y) > 160) return;
+  table.seats[i] = p; p.seat = i; p.orb.sit(at);
+  if (table.seats[1 - i]) newGame(0); else table.game = null;
+  showTable();
+}
+function stand(p) {
+  if (!(p.seat >= 0)) return;
+  const i = p.seat, g = table.game;
+  if (g && !g.over) endGame(1 - i, 'left');
+  table.seats[i] = null; p.seat = -1; p.orb.seat = null; showTable();
+}
+function chessMove(p, m) {
+  const g = table.game;
+  if (!(p.seat >= 0) || !g || g.over || mover(g) !== p.seat || !Array.isArray(m)) return;
+  const move = C.moves(g.s, m[0]).find(q => q[0] === m[0] && q[1] === m[1] && q[2] === (m[2] || undefined));
+  if (!move || g.clock[p.seat] <= spent(g)) return;
+  g.clock[p.seat] -= spent(g); g.at = Date.now(); g.s = C.play(g.s, move); g.last = move.slice(0, 2); g.count++;
+  const key = C.write(g.s).split(' ').slice(0, 4).join(' '); g.seen[key] = (g.seen[key] || 0) + 1;
+  const why = C.ending(g.s, g.seen[key]); if (why) endGame(why === 'checkmate' ? p.seat : null, why);
+}
+setInterval(() => {
+  const g = table.game; if (!g) return;
+  if (!g.over) {
+    const i = mover(g);
+    if (g.count < 2 && spent(g) > FIRST) { const p = table.seats[i]; endGame(1 - i, 'away'); p.s.emit('notice', 'You left the chess table because you took too long to make your first move.'); stand(p); }
+    else if (spent(g) >= g.clock[i]) { endGame(1 - i, 'time'); showTable(); }
+  } else if (Date.now() - g.at > FIRST && table.seats[0] && table.seats[1]) for (const p of [...table.seats]) if (!g.again[p.seat]) stand(p); // game over: make room for the next players
+}, 500);
+
 // Time trials: a player alone on a race map. The clock counts the steps of their own controls, starting with the first.
 const REC = 4, LONGEST = 18000; // a ghost holds the position every 4 steps; runs over 5 minutes are not kept
 const newRun = (map, id) => ({ map, id, n: 0, at: 0, path: [], x: 0, y: 0, hooks: [], hook: null, drifts: [], drift: 0, events: [], done: false });
@@ -241,7 +295,7 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, id: null, trial: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
+  const p = { s, seat: -1, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, id: null, trial: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
@@ -260,7 +314,7 @@ io.on('connection', s => {
     if (typeof reply === 'function') reply({ name: prof?.name, error });
   });
   // look up saved progress for the menu, without claiming a name
-  s.on('who', async token => { if (typeof token !== 'string') return; const wait = catchUp(); if (wait) await wait; s.emit('you', stats(p.prof || db[sha(token)])); });
+  s.on('who', async token => { if (typeof token !== 'string') return; const wait = catchUp(); if (wait) await wait; p.known = db[sha(token)]; s.emit('you', stats(p.prof || p.known)); });
   // opened the Discord invite. The game can't see who is really in the server, so opening it is what counts
   s.on('discord', async token => {
     if (typeof token !== 'string' || token.length < 16) return;
@@ -272,7 +326,15 @@ io.on('connection', s => {
     if (p.prof) p.open = open;
     s.emit('you', me); if (fresh.length) s.emit('unlock', fresh);
   });
-  s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); } });
+  s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); s.emit('chess', tableView()); } });
+  s.on('sit', i => { if (i === 0 || i === 1) sit(p, i); });
+  s.on('stand', () => stand(p));
+  s.on('move', m => { chessMove(p, m); if (p.seat >= 0) showTable(); }); // also after a refused move, so their board goes back to the real position
+  s.on('rematch', () => {
+    const g = table.game; if (!(p.seat >= 0) || !g?.over || g.again[p.seat] || !table.seats[1 - p.seat]) return;
+    g.again[p.seat] = true; if (g.again[1 - p.seat]) newGame(1 - g.white); // the other one gets white now
+    showTable();
+  });
   s.on('queue', () => { if (p.prof && !races.has(p.room)) { leave(p); queue.set(p, Date.now()); } });
   s.on('leave', () => leave(p));
   const isMap = m => Number.isInteger(m) && m >= 0 && m < OB.tracks.length;
@@ -300,6 +362,7 @@ io.on('connection', s => {
     p.chat = Date.now();
     const text = t.trim();
     if (text.startsWith('/')) { // commands are never shown to anyone, so a mistyped password doesn't leak
+      if (/^\/players$/i.test(text) && isOwner(p.prof)) { for (const l of whoIsOn()) s.emit('notice', l); return; }
       const key = text.match(/^\/owner\s+(.+)$/i)?.[1];
       if (!key || !OWNER || sha(key) !== OWNER) return s.emit('notice', 'Unknown command or wrong password');
       // takes the name back if someone else got it first, or you switched browsers
@@ -372,7 +435,7 @@ setInterval(() => {
         if (p.orb.hook?.t === 1) p.prof.hooks = (p.prof.hooks || 0) + 1; // t is 1 only on the tick it grabs a wall
         if (p.orb.jumped) p.prof.jumps = (p.prof.jumps || 0) + 1;
         const at = p.orb.body.position, v = p.orb.body.velocity;
-        if (!p.orb.ground && (!p.orb.hook || Math.hypot(v.x, v.y) > 3)) p.prof.air = (p.prof.air || 0) + 1; // hanging on a rope without swinging doesn't count
+        if (!p.orb.ground && !p.orb.seat && (!p.orb.hook || Math.hypot(v.x, v.y) > 3)) p.prof.air = (p.prof.air || 0) + 1; // hanging on a rope without swinging doesn't count
         if (p.room === 'global' && !p.prof.secret && OB.within(OB.level.secret, p.orb.body.position)) p.prof.secret = 1;
         const T = p.trial, end = T && (FINISH || OB.tracks[T.map].finish);
         if (T) {

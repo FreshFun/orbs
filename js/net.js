@@ -140,7 +140,7 @@
   $('again').onclick = () => { closeAfter(); $('spark').click(); };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !$('after').hidden && Date.now() > openAt) closeAfter(); });
 
-  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.tutorial?.show(m === 'tutorial'); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
 
   const online = () => net.mode !== 'practice' && net.mode !== 'tutorial'; // the server is running this too
   const net = OB.net = {
@@ -148,14 +148,15 @@
     tick(input) {
       if (this.mode === 'trial' && !this.trial.tick(input)) return false;
       if (this.frozen) return false;
-      if (online()) socket.emit('in', sent = { n: ++seq, k: [...input.keys], p: [...input.pressed], r: [...input.up], a: [input.aim.x, input.aim.y] });
+      this.table?.tick(input);
+      if (online()) socket.emit('in', sent = { n: ++seq, k: [...input.keys].filter(k => k !== input.skip), p: [...input.pressed].filter(k => k !== input.skip), r: [...input.up], a: [input.aim.x, input.aim.y] });
       return true;
     },
     after(orb) { if (this.mode === 'tutorial') this.tutorial.after(orb); if (online()) hist.set(seq, { input: sent, orb: orb.save() }); if (this.mode === 'trial') this.trial.after(orb); },
     draw(scene) {
       if (socket && stage !== scene) { stage = scene; scene.game.events.on('postrender', place); }
       layer ||= scene.add.graphics().setDepth(6); layer.clear();
-      this.tutorial?.draw(); this.trial?.draw(scene);
+      this.tutorial?.draw(); this.trial?.draw(scene); this.table?.draw(scene);
       if (scene.track.finish) layer.lineStyle(4, 0xffb36b, .8).lineBetween(scene.track.finish, 30, scene.track.finish, 1200);
       const live = new Set();
       for (const [id, x, y, s, name, hx, hy, vx, vy, angle, boss] of others) {
@@ -241,7 +242,7 @@
     const h = hist.get(me.n)?.orb, s = me.orb, orb = window.__orb;
     if (!h) return;
     for (const n of hist.keys()) if (n <= me.n) hist.delete(n);
-    if (Math.hypot(s.x - h.x, s.y - h.y) < .5 && Math.hypot(s.vx - h.vx, s.vy - h.vy) < .5 && !s.hook === !h.hook) return;
+    if (Math.hypot(s.x - h.x, s.y - h.y) < .5 && Math.hypot(s.vx - h.vx, s.vy - h.vy) < .5 && !s.hook === !h.hook && !s.seat === !h.seat) return;
     // Wrong guess: go back to the server's state and replay the controls it hasn't seen yet. (Adding the old
     // error to the current speed instead is what used to fling the orb around.)
     const { x, y } = orb.body.position;

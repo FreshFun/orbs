@@ -2,14 +2,15 @@
   const $ = id => document.getElementById(id);
   const input = {
     keys: new Set(), pressed: new Set(), up: new Set(), mouse: { x: 0, y: 0 }, aim: { x: 0, y: 0 },
-    down(k) { return this.keys.has(k); }, hit(k) { return this.pressed.has(k); }, released(k) { return this.up.has(k); },
+    skip: null, // a held key the game itself should not see, because it is being used to sit down
+    down(k) { return k !== this.skip && this.keys.has(k); }, hit(k) { return k !== this.skip && this.pressed.has(k); }, released(k) { return this.up.has(k); },
     press(k) { if (!this.keys.has(k)) this.pressed.add(k); this.keys.add(k); },
     release(k) { if (this.keys.delete(k)) this.up.add(k); }
   };
   let paused = true, orb, fx;
   // Keybinds. The game and the server only know the normal keys (the first item of each row), so a changed key is
   // turned into the normal one right here, and nothing else has to know about it.
-  const KEYS = [['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['Space', 'Jump', 'Hold while falling: glide in Global'], ['ShiftLeft', 'Boost'], ['KeyE', 'Grapple'],
+  const KEYS = [['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['Space', 'Jump', 'Hold while falling: glide in Global'], ['ShiftLeft', 'Boost'], ['KeyE', 'Grapple', 'Hold at the chess table: sit'],
     ['KeyW', 'Reel in', 'Also aims a boost up'], ['KeyS', 'Reel out', 'Hold on the ground: drift. Also aims a boost down'], ['KeyR', 'Reset'], ['Enter', 'Chat in Global']];
   const BANNED = /^(Escape|Control|Alt|Meta|OS|F\d|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|Pause|$)/; // the browser or Windows uses these
   const keys = OB.keys = Object.fromEntries(KEYS.map(([k]) => [k, k])); // normal key -> the key the player chose
@@ -168,7 +169,7 @@
 
       const r = this.rope.clear(), h = orb.hook;
       if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }
-      else { const q = orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
+      else { const q = !orb.seat && orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
 
       OB.dress(this.face, OB.skin.id, this.time.now);
       OB.deform(this.ball, this.face, view.x, view.y, v.x, v.y, fx.squash, orb.angle);
@@ -177,7 +178,7 @@
   }
   let art = [];
   const load = s => new Promise(done => { const i = new Image(); i.onload = () => done([s.id, i]); i.onerror = () => done(null); i.src = s.img; });
-  Promise.all([...OB.SKINS, { id: 'ownerTag', img: 'img/owner.png' }].map(load)).then(list => {
+  Promise.all([...OB.SKINS, { id: 'ownerTag', img: 'img/owner.png' }, ...OB.pieceArt].map(load)).then(list => {
     art = list.filter(Boolean);
     new Phaser.Game({ type: Phaser.AUTO, parent: 'game', backgroundColor: '#0c1020', scene: Lab, render: { mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
       scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },

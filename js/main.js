@@ -10,7 +10,7 @@
   let paused = true, orb, fx;
   // Keybinds. The game and the server only know the normal keys (the first item of each row), so a changed key is
   // turned into the normal one right here, and nothing else has to know about it.
-  const KEYS = [['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['Space', 'Jump', 'Hold while falling: glide in Global'], ['ShiftLeft', 'Boost'], ['KeyE', 'Grapple', 'Hold at the chess table: sit'],
+  const KEYS = [['KeyA', 'Roll left'], ['KeyD', 'Roll right'], ['Space', 'Jump', 'Hold while falling: glide in Global'], ['ShiftLeft', 'Boost'], ['KeyE', 'Grapple', 'Hold at the chess table or Tag pad: join in'],
     ['KeyW', 'Reel in', 'Also aims a boost up'], ['KeyS', 'Reel out', 'Hold on the ground: drift. Also aims a boost down'], ['KeyR', 'Reset'], ['Enter', 'Chat in Global']];
   const BANNED = /^(Escape|Control|Alt|Meta|OS|F\d|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|Pause|$)/; // the browser or Windows uses these
   const keys = OB.keys = Object.fromEntries(KEYS.map(([k]) => [k, k])); // normal key -> the key the player chose
@@ -53,7 +53,7 @@
   showKeys();
   navigator.keyboard?.getLayoutMap?.().then(m => { layout = m; if (!waiting) showKeys(); }).catch(() => {});
   const setPaused = v => {
-    cancelKey(); if (v && OB.net.mode === 'trial') OB.net.trial.quit(); if (v && OB.net.mode === 'watch') OB.net.watch.quit(); if (v && OB.net.mode === 'tutorial') OB.net.tutorial.quit();
+    cancelKey(); if (v && OB.net.mode === 'trial') OB.net.trial.quit(); if (v && OB.net.mode === 'watch') OB.net.watch.quit(); if (v && OB.net.mode === 'tutorial') OB.net.tutorial.quit(); if (v && OB.net.mode === 'global') OB.net.tag.quit();
     paused = v; $('menu').hidden = !v; if (!v) { $('orbs').hidden = $('board').hidden = $('trials').hidden = true; $('home').hidden = false; } input.keys.clear(); held.clear(); $('close').hidden = !v || OB.net.mode === 'practice';
     if (!v) { document.activeElement.blur(); window.focus(); fx.audio ||= new (window.AudioContext || window.webkitAudioContext)(); fx.audio.resume(); OB.music.sync(); }
   };

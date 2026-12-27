@@ -97,14 +97,20 @@ OB.deform = (ball, face, x, y, vx, vy, squash, roll) => {
   face.setRotation(roll - a); ball.setPosition(x, y).setRotation(a).setScale(sx, 1 / sx);
 };
 OB.skinOf = id => OB.SKINS.find(s => s.id === id) || OB.SKINS[0];
+// a picture of soft round light: even inside the ball, then fading slower and slower outside it, so you can't see where it ends
+const FAR = 2.8; // how far it reaches, in ball sizes
+OB.light = scene => {
+  const T = scene.textures; if (T.exists('glow')) return 'glow';
+  const c = T.createCanvas('glow', 256, 256), g = c.context, r = g.createRadialGradient(128, 128, 0, 128, 128, 128); r.addColorStop(0, 'rgba(255,255,255,.34)');
+  for (let i = 0; i <= 32; i++) r.addColorStop((1 + (FAR - 1) * i / 32) / FAR, `rgba(255,255,255,${(.3 * (1 - i / 32) ** 2.6).toFixed(4)})`);
+  g.fillStyle = r; g.fillRect(0, 0, 256, 256); c.refresh(); return 'glow';
+};
 // put a skin on a ball image, showing the right frame if it is animated
 OB.dress = (face, id, now) => {
   const s = OB.skinOf(id);
   face.setTexture(s.id, s.frames ? Math.floor(now / s.ms) % s.frames : undefined).setDisplaySize(OB.R * 2, OB.R * 2);
   if (s.glow && !face.glow) { // a soft round light behind the ball
-    const T = face.scene.textures;
-    if (!T.exists('glow')) { const c = T.createCanvas('glow', 128, 128), g = c.context, r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,.36)'); r.addColorStop(.5, 'rgba(255,255,255,.3)'); r.addColorStop(.75, 'rgba(255,255,255,.09)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); c.refresh(); }
-    face.glow = face.scene.add.image(0, 0, 'glow').setDisplaySize(OB.R * 3.6, OB.R * 3.6).setBlendMode('ADD'); face.parentContainer.addAt(face.glow, 0);
+    face.glow = face.scene.add.image(0, 0, OB.light(face.scene)).setDisplaySize(OB.R * 2 * FAR, OB.R * 2 * FAR).setBlendMode('ADD'); face.parentContainer.addAt(face.glow, 0);
   }
   face.glow?.setVisible(!!s.glow).setAlpha(s.glow || 0).setTint(s.color);
 };

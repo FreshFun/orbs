@@ -30,7 +30,7 @@ global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb', 'chess'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 0; // FINISH overrides every map, for testing
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/tag.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
@@ -174,7 +174,7 @@ function makeSim(level = OB.level) {
 // /players: everyone online, grouped by what they are doing. The tutorial runs in the player's own browser, so it looks like the menu from here
 const doing = p => {
   const race = races.get(p.room);
-  return p.seat >= 0 ? 'Global, at the chess table' : p.room === 'global' ? 'Global' : race ? `Online Race, ${OB.tracks[race.map].name}` : p.trial ? `Time trials, ${OB.tracks[p.trial.map].name}` : queue.has(p) ? 'Looking for a race' : 'Menu or tutorial';
+  return p.seat >= 0 ? 'Global, at the chess table' : tag.game?.list.has(p) ? 'Global, playing tag' : p.room === 'global' ? 'Global' : race ? `Online Race, ${OB.tracks[race.map].name}` : p.trial ? `Time trials, ${OB.tracks[p.trial.map].name}` : queue.has(p) ? 'Looking for a race' : 'Menu or tutorial';
 };
 const whoIsOn = () => {
   const places = new Map();
@@ -185,7 +185,7 @@ const list = a => Array.isArray(a) && a.length < 12;
 
 function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[(p.trial || races.get(room)).map]); p.q.length = 0; p.ev = []; }
 function leave(p) {
-  p.trial = null; stand(p);
+  p.trial = null; stand(p); quitTag(p);
   queue.delete(p);
   const race = races.get(p.room);
   if (race) return finish(race, race.players.find(o => o !== p), false);
@@ -223,8 +223,8 @@ const newGame = white => { table.game = { s: C.parse(C.START), white, clock: [CH
 const endGame = (winner, why) => { const g = table.game; g.clock[mover(g)] = Math.max(0, g.clock[mover(g)] - spent(g)); g.over = { winner, why, name: winner === null ? null : table.seats[winner].prof.name }; g.at = Date.now(); };
 function sit(p, i) {
   const at = OB.level.chess.seats[i], b = p.orb.body.position;
-  if (p.room !== 'global' || p.seat >= 0 || table.seats[i] || Math.hypot(b.x - at.x, b.y - at.y) > 160) return;
-  table.seats[i] = p; p.seat = i; p.orb.sit(at);
+  if (p.room !== 'global' || p.seat >= 0 || table.seats[i] || tag.game?.list.has(p) || Math.hypot(b.x - at.x, b.y - at.y) > 160) return;
+  quitTag(p); table.seats[i] = p; p.seat = i; p.orb.sit(at);
   if (table.seats[1 - i]) newGame(0); else table.game = null;
   showTable();
 }
@@ -251,6 +251,69 @@ setInterval(() => {
     else if (spent(g) >= g.clock[i]) { endGame(1 - i, 'time'); showTable(); }
   } else if (Date.now() - g.at > FIRST && table.seats[0] && table.seats[1]) for (const p of [...table.seats]) if (!g.again[p.seat]) stand(p); // game over: make room for the next players
 }, 500);
+
+// Tag in Global. Only people who joined at the Tag pad play; everyone else just hangs out and can't be tagged.
+// Two or more in line start a countdown. Whoever was IT for the least time when the round ends wins.
+const TAG = { WAIT: 10000, LENGTH: 120000, HEAD: 3000, SAFE: 2000, READY: 600, TOUCH: 50, AWAY: 12000 }; // ms, and how close (between the middles of the balls) counts as a tag
+const tag = { line: [], go: 0, game: null, last: null, called: 0 }; // line: who plays next, go: when the round starts, game: { list: player -> ms spent as IT, it, since, ready, safe, safeTo, end }
+const who = p => [p.s.id, p.prof.name, isOwner(p.prof)];
+const itFor = (g, p) => g.list.get(p) + (p === g.it ? Math.max(0, Math.min(Date.now(), g.end) - g.since) : 0);
+const tagView = () => {
+  const g = tag.game, now = Date.now();
+  return { line: tag.line.map(who), start: tag.go ? Math.max(0, tag.go - now) : null, game: g && { list: [...g.list.keys()].map(p => [...who(p), itFor(g, p)]), it: g.it.s.id, left: Math.max(0, g.end - now) } };
+};
+const showTag = () => io.to('global').emit('tag', tagView());
+const lineUp = () => { tag.go = tag.line.length < 2 || tag.game ? 0 : tag.go || Date.now() + TAG.WAIT; };
+function makeIt(p, wait, safe) {
+  const g = tag.game, now = Date.now();
+  if (g.it && g.list.has(g.it)) { g.list.set(g.it, itFor(g, g.it)); g.it.orb.fast = false; }
+  Object.assign(g, { it: p, since: now + wait, ready: now + wait, safe, safeTo: now + TAG.SAFE }); p.orb.fast = true; p.active = now;
+}
+function joinTag(p, again) {
+  const at = p.orb.body.position, pad = OB.level.tag, all = [...tag.line, ...(tag.game?.list.keys() || [])];
+  if (p.room !== 'global' || p.seat >= 0 || all.some(o => o === p || o.prof === p.prof)) return;
+  if (!(again && tag.last?.list.has(p) && Date.now() - tag.last.at < 30000) && Math.hypot(at.x - pad.x, at.y - pad.y) > 200) return;
+  tag.line.push(p); lineUp(); showTag();
+  if (tag.line.length === 1 && !tag.game && Date.now() - tag.called > 30000) { tag.called = Date.now(); io.to('global').emit('notice', `${p.prof.name} wants to play tag! Join at the Tag pad in the plaza.`); }
+}
+function quitTag(p) {
+  const g = tag.game, i = tag.line.indexOf(p);
+  if (i >= 0) { tag.line.splice(i, 1); lineUp(); }
+  else if (g?.list.has(p)) {
+    g.list.delete(p); p.orb.fast = false;
+    if (g.list.size < 2) return endTag(false);
+    if (g.it === p) makeIt([...g.list.keys()][crypto.randomInt(g.list.size)], TAG.HEAD, null);
+  } else return;
+  showTag();
+}
+function startTag() {
+  tag.game = { list: new Map(tag.line.map(p => [p, 0])), it: null, end: Date.now() + TAG.HEAD + TAG.LENGTH }; tag.line = []; tag.go = 0;
+  for (const p of tag.game.list.keys()) p.trail = [];
+  makeIt([...tag.game.list.keys()][crypto.randomInt(tag.game.list.size)], TAG.HEAD, null); showTag();
+}
+function endTag(full) { // full: false when the others left before the time was up, so nobody wins
+  const g = tag.game, list = [...g.list.keys()].map(p => [p, itFor(g, p)]).sort((a, b) => a[1] - b[1]), best = list.filter(([, ms]) => ms === list[0][1]);
+  g.it.orb.fast = false; tag.game = null; tag.last = { list: new Set(g.list.keys()), at: Date.now() };
+  for (const [p] of list) p.s.emit('tagover', { full, list: list.map(([o, ms]) => [...who(o), ms]), win: full ? best.map(([o]) => o.s.id) : [] });
+  if (full) io.to('global').emit('notice', `${best.map(([o]) => o.prof.name).join(' and ')} won tag!`);
+  lineUp(); showTag();
+}
+// after each step of a player in the round: did IT touch someone? Everyone is also checked where they were a moment ago, because the
+// one chasing sees them a little late
+function touched(p) {
+  const g = tag.game; if (!g?.list.has(p)) return;
+  const { x, y } = p.orb.body.position, now = Date.now(); p.trail.push({ x, y }); if (p.trail.length > 4) p.trail.shift();
+  if (now < g.ready) return;
+  const at = g.it.orb.body.position, hit = o => o !== g.it && !(o === g.safe && now < g.safeTo) && o.trail.some(q => Math.hypot(q.x - at.x, q.y - at.y) < TAG.TOUCH);
+  const got = p === g.it ? [...g.list.keys()].find(hit) : hit(p) && p;
+  if (got) { makeIt(got, TAG.READY, g.it); showTag(); }
+}
+setInterval(() => {
+  const g = tag.game, now = Date.now();
+  if (tag.go && now >= tag.go) return startTag();
+  if (g && now >= g.end) return endTag(true);
+  if (g && now - g.it.active > TAG.AWAY) { const p = g.it; quitTag(p); p.s.emit('notice', 'You left tag because you stopped moving while you were IT.'); }
+}, 100);
 
 // Time trials: a player alone on a race map. The clock counts the steps of their own controls, starting with the first.
 const REC = 4, LONGEST = 18000; // a ghost holds the position every 4 steps; runs over 5 minutes are not kept
@@ -298,7 +361,7 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, seat: -1, orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, id: null, trial: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
+  const p = { s, seat: -1, active: 0, trail: [], orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, id: null, trial: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
@@ -329,7 +392,9 @@ io.on('connection', s => {
     if (p.prof) p.open = open;
     s.emit('you', me); if (fresh.length) s.emit('unlock', fresh);
   });
-  s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); s.emit('chess', tableView()); } });
+  s.on('global', () => { if (p.prof) { leave(p); enter(p, 'global'); s.emit('chess', tableView()); s.emit('tag', tagView()); } });
+  s.on('tagjoin', again => joinTag(p, again === true));
+  s.on('tagleave', () => quitTag(p));
   s.on('sit', i => { if (i === 0 || i === 1) sit(p, i); });
   s.on('stand', () => stand(p));
   s.on('move', m => { chessMove(p, m); if (p.seat >= 0) showTable(); }); // also after a refused move, so their board goes back to the real position
@@ -443,9 +508,12 @@ setInterval(() => {
       if ((race && !race.go) || p.trial?.done) { p.q.length = 0; continue; }
       while (p.room && !p.trial?.done && p.credit >= 1 && p.q.length) {
         const m = p.q.shift(), was = p.orb.body.position.x, before = p.ev.length; p.credit--; p.n = m.n;
+        if (m.k.length || m.p.length) p.active = now;
+        if (tag.game?.list.has(p)) m.p = m.p.filter(k => k !== 'KeyR'); // no escaping back to the start
         p.orb.step(OB.toInput(m), p.fx);
         if (p.orb.hook?.t === 1) p.prof.hooks = (p.prof.hooks || 0) + 1; // t is 1 only on the tick it grabs a wall
         if (p.orb.jumped) p.prof.jumps = (p.prof.jumps || 0) + 1;
+        touched(p);
         const at = p.orb.body.position, v = p.orb.body.velocity;
         if (!p.orb.ground && !p.orb.seat && (!p.orb.hook || Math.hypot(v.x, v.y) > 3)) p.prof.air = (p.prof.air || 0) + 1; // hanging on a rope without swinging doesn't count
         if (p.room === 'global' && !p.prof.secret && OB.within(OB.level.secret, p.orb.body.position)) p.prof.secret = 1;

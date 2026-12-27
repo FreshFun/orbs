@@ -6,6 +6,7 @@ OB.Orb = class {
     M.Resolver._restingThresh = 2; M.Resolver._restingThreshTangent = Math.sqrt(6);
     this.level = level; this.M = M; this.solids = solids; this.scene = scene;
     this.body = scene.matter.add.circle(0, 0, OB.R, { friction: 0, frictionStatic: 0, frictionAir: 0, restitution: 0, inertia: Infinity });
+    this.fast = false; // whoever is IT in tag is a bit faster
     this.reset();
   }
   reset(at = this.level.spawn) {
@@ -19,7 +20,7 @@ OB.Orb = class {
     const { position: p, velocity: v } = this.body, at = s => this.solids.indexOf(s), g = this.ground;
     return {
       x: p.x, y: p.y, vx: v.x, vy: v.y, energy: this.energy, drift: this.drift, coyote: this.coyote, buffer: this.buffer,
-      face: this.face, angle: this.angle, spin: this.spin, drifting: this.drifting, seat: this.seat && { ...this.seat }, hook: this.hook && { ...this.hook },
+      face: this.face, angle: this.angle, spin: this.spin, drifting: this.drifting, fast: this.fast, seat: this.seat && { ...this.seat }, hook: this.hook && { ...this.hook },
       ground: g && { s: at(g.s), nx: g.nx, ny: g.ny }, touching: [...this.touching].map(at)
     };
   }
@@ -59,7 +60,7 @@ OB.Orb = class {
     this.jumped = false; // true only on a tick that jumps, so the server can count them
     if (this.seat) { this.M.Body.setPosition(this.body, this.seat); this.M.Body.setVelocity(this.body, { x: 0, y: 0 }); return; }
     if (input.hit('KeyR')) this.reset();
-    const C = OB, b = this.body, p = b.position;
+    const C = OB, b = this.body, p = b.position, RUN = C.RUN * (this.fast ? 1.15 : 1);
     let vx = b.velocity.x, vy = b.velocity.y;
     const dir = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0);
     if (dir) this.face = dir;
@@ -77,7 +78,7 @@ OB.Orb = class {
     if (g && !this.hook) {
       const tx = -g.ny, ty = g.nx;
       let vt = vx * tx + vy * ty;
-      if (this.level.drag && Math.abs(vt) > C.RUN) { const cut = (Math.abs(vt) - C.RUN) * this.level.drag * Math.sign(vt); vt -= cut; vx -= cut * tx; vy -= cut * ty; }
+      if (this.level.drag && Math.abs(vt) > RUN) { const cut = (Math.abs(vt) - RUN) * this.level.drag * Math.sign(vt); vt -= cut; vx -= cut * tx; vy -= cut * ty; }
       if (this.drifting) {
         vt *= .998;
         this.drift = Math.min(100, this.drift + Math.abs(vt) * .14);
@@ -85,10 +86,10 @@ OB.Orb = class {
         if (Math.random() < .5) fx.burst(p.x - g.nx * C.R, p.y - g.ny * C.R, 1, 0xffb36b, 3);
       } else if (dir) {
         const along = vt * dir; // input never removes speed above the run cap
-        if (along < C.RUN) { const add = Math.min(C.RUN - along, C.ACCEL * (along < 0 ? C.TURN : 1)) * dir; vx += add * tx; vy += add * ty; }
+        if (along < RUN) { const add = Math.min(RUN - along, C.ACCEL * (along < 0 ? C.TURN : 1)) * dir; vx += add * tx; vy += add * ty; }
       } else { const cut = vt * (1 - C.ROLL); vx -= cut * tx; vy -= cut * ty; }
     } else if (dir) {
-      if (this.hook) vx += C.SWING * dir; else if (vx * dir < C.RUN) vx += C.AIR * dir;
+      if (this.hook) vx += C.SWING * dir; else if (vx * dir < RUN) vx += C.AIR * dir;
     }
     if (!this.drifting && this.drift > 0) { // release kick
       if (this.drift > 30) { const k = 1 + this.drift / 350, s = Math.hypot(vx, vy); if (s > 2) { vx *= k; vy *= k; fx.boost(p, vx / s, vy / s); } }
@@ -135,7 +136,7 @@ OB.Orb = class {
       if (z[4] === 'wind') { if (vy > -z[5]) vy = Math.max(-z[5], vy - 1); }
       else { const s = Math.hypot(vx, vy); if (s > 2) { vx *= 1 + 1.2 / s; vy *= 1 + 1.2 / s; } }
     }
-    const sp = Math.hypot(vx, vy), max = this.level.max || C.MAX;
+    const sp = Math.hypot(vx, vy), max = (this.level.max || C.MAX) * (this.fast ? 1.1 : 1);
     if (sp > max) { vx *= max / sp; vy *= max / sp; }
     this.M.Body.setVelocity(b, { x: vx, y: vy });
 

@@ -140,8 +140,15 @@
   $('again').onclick = () => { closeAfter(); $('spark').click(); };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !$('after').hidden && Date.now() > openAt) closeAfter(); });
 
-  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.watch?.show(m === 'watch'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' || m === 'watch' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.watch?.show(m === 'watch'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); net.tag?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' || m === 'watch' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
 
+  // The other players' positions arrive a little late. In tag that would show people behind where they really are, so draw
+  // them where they are heading by now, stopping at walls and floors
+  const ahead = (orb, x, y, vx, vy) => {
+    const n = Math.min(12, hist.size + 2) / 8, inside = p => orb.solids.some(s => { const b = s.body.bounds; return p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && orb.M.Vertices.contains(s.body.vertices, p); });
+    for (let i = 0; i < 8; i++) { const q = { x: x + vx * n, y: y + vy * n }, e = (OB.R - 5) / (Math.hypot(vx, vy) || 1); if (inside({ x: q.x + vx * e, y: q.y + vy * e })) break; ({ x, y } = q); }
+    return [x, y];
+  };
   const online = () => !['practice', 'tutorial', 'watch'].includes(net.mode); // the server is running this too
   const net = OB.net = {
     mode: 'practice', frozen: false, off: { x: 0, y: 0 },
@@ -149,7 +156,7 @@
     tick(input) {
       if (this.mode === 'trial' && !this.trial.tick(input)) return false;
       if (this.frozen || this.mode === 'watch') return false; // while watching, the recording moves the ball
-      this.table?.tick(input);
+      this.table?.tick(input); if (this.mode === 'global') this.tag?.tick(input);
       if (online()) socket.emit('in', sent = { n: ++seq, k: [...input.keys].filter(k => k !== input.skip), p: [...input.pressed].filter(k => k !== input.skip), r: [...input.up], a: [input.aim.x, input.aim.y] });
       return true;
     },
@@ -160,8 +167,8 @@
       this.tutorial?.draw(); this.trial?.draw(scene); this.table?.draw(scene);
       if (scene.track.finish) layer.lineStyle(4, 0xffb36b, .8).lineBetween(scene.track.finish, 30, scene.track.finish, 1200);
       const live = new Set();
-      for (const [id, x, y, s, name, hx, hy, vx, vy, angle, boss] of others) {
-        
+      for (let [id, x, y, s, name, hx, hy, vx, vy, angle, boss] of others) {
+        if (this.tag?.playing && this.tag.has(id)) [x, y] = ahead(scene.orb, x, y, vx, vy);
         live.add(id);
         let o = seen.get(id);
         if (!o) {
@@ -186,14 +193,15 @@
         if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }
       for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); o.ball.destroy(); o.badge?.destroy(); seen.delete(id); }
-
-    }
+      this.tag?.draw(scene);
+    },
+    spot: id => id === socket?.id ? window.__orb?.view : seen.get(id) // where a player's ball is on screen
   };
 
   const view = v => { for (const id of ['home', 'orbs', 'board', 'trials']) $(id).hidden = id !== v; };
   $('orbsTab').onclick = () => { socket?.emit('who', token); view('orbs'); };
   $('back').onclick = $('boardBack').onclick = () => view('home');
-  OB.ui = { socket, hello, closeAfter, setMode, view, stopRoll, later, beat, snd, pic, nameTag, mapCard: card, forget: () => hist.clear() }; // for trials.js
+  OB.ui = { socket, hello, closeAfter, setMode, view, stopRoll, later, beat, snd, pic, nameTag, mapCard: card, msg, line: (...a) => line(...a), forget: () => hist.clear() }; // for the other files
   if (!socket) { $('global').onclick = $('spark').onclick = $('ranks').onclick = () => { $('status').textContent = 'Online play needs the game server. Run it from the source zip (see README).'; }; return; }
 
   // the Online Race button doubles as "Cancel" while matchmaking
@@ -243,7 +251,7 @@
     const h = hist.get(me.n)?.orb, s = me.orb, orb = window.__orb;
     if (!h) return;
     for (const n of hist.keys()) if (n <= me.n) hist.delete(n);
-    if (Math.hypot(s.x - h.x, s.y - h.y) < .5 && Math.hypot(s.vx - h.vx, s.vy - h.vy) < .5 && !s.hook === !h.hook && !s.seat === !h.seat) return;
+    if (Math.hypot(s.x - h.x, s.y - h.y) < .5 && Math.hypot(s.vx - h.vx, s.vy - h.vy) < .5 && !s.hook === !h.hook && !s.seat === !h.seat && !s.fast === !h.fast) return;
     // Wrong guess: go back to the server's state and replay the controls it hasn't seen yet. (Adding the old
     // error to the current speed instead is what used to fling the orb around.)
     const { x, y } = orb.body.position;
@@ -286,7 +294,7 @@
       if (!t.stack.children.length) { t.box.remove(); talks.delete(id); continue; }
       const mine = id === socket.id, o = mine ? stage.orb.view || stage.orb.body.position : seen.get(id);
       t.box.hidden = !o; if (!o) continue;
-      const up = mine ? 34 : 56; // above the ball, or above the name: you don't see your own
+      const up = (mine ? 34 : 56) + (net.tag?.isIt(id) ? 26 : 0); // above the ball, or above the name: you don't see your own
       t.box.style.transform = `translate(${((o.x - cam.worldView.x) * cam.zoom).toFixed(1)}px,${((o.y - up - cam.worldView.y) * cam.zoom).toFixed(1)}px)`;
     }
   };

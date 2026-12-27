@@ -131,7 +131,7 @@
   const sit = () => { if (near >= 0) socket.emit('sit', near); since = 0; };
   $('sit').onclick = sit;
   const look = () => { // the free seat next to you, or -1
-    const orb = window.__orb; if (net.mode !== 'global' || !S || !orb || orb.seat || seat() >= 0 || !$('menu').hidden) return -1;
+    const orb = window.__orb; if (net.mode !== 'global' || !S || !orb || orb.seat || seat() >= 0 || net.tag?.playing || !$('menu').hidden) return -1;
     const p = orb.body.position, v = orb.body.velocity; if (Math.hypot(v.x, v.y) > SLOW || orb.hook) return -1;
     const list = spot.seats.map((q, i) => [S.seats[i] ? Infinity : Math.hypot(p.x - q.x, p.y - q.y), i]).sort((a, b) => a[0] - b[0])[0]; return list[0] < NEAR ? list[1] : -1;
   };

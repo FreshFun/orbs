@@ -18,7 +18,7 @@
 <div id="hint" role="status" hidden></div>
 <button id="skipTut" hidden><i></i><span id="skipText"></span></button>
 <div id="tour" role="dialog" aria-labelledby="tourTitle" hidden><div class="glass"><h2 id="tourTitle">You're ready!</h2><p>Here's what everything is:</p>
-<dl><dt>Global</dt><dd>Hang out with everyone who's online. Chat, swing around, explore or play chess at the table. No timer and no losing.</dd>
+<dl><dt>Global</dt><dd>Hang out with everyone who's online. Chat, swing around, explore, play chess at the table, or join a game of tag at the Tag pad. Nobody can tag you unless you join.</dd>
 <dt>Online Race</dt><dd>1v1 against another player on a random map. First to the orange line wins. Winning raises your rank.</dd>
 <dt>Time trials</dt><dd>Pick a map and race the clock. Go solo, or race up to 10 other people's best runs. You can also watch a run and see every key they pressed.</dd>
 <dt>Orbs</dt><dd>New looks for your ball. You unlock them by playing, and each one tells you how.</dd>
@@ -27,6 +27,8 @@
 <div id="cd" role="status" hidden><div id="versus"></div><div id="beat"></div></div>
 <div id="chat" class="glass" hidden><div id="log" role="log"></div><input id="say" maxlength="120" placeholder="Press Enter to chat" aria-label="Chat" autocomplete="off" enterkeyhint="send"></div>
 <button id="sit" hidden><i></i><span id="sitText"></span></button>
+<button id="tagJoin" hidden><i></i><span id="tagText"></span></button>
+<section id="tagBox" aria-label="Tag" hidden><b id="tagTime"></b><p id="tagLine" role="status"></p><ol id="tagList"></ol><button id="tagAgain" hidden>Play again</button><button id="tagLeave">Leave tag</button></section>
 <section id="chess" aria-label="Chess" hidden>
 <div class="seat" id="chessThem"><b></b><span></span></div>
 <div id="chessWood"><div id="chessBoard"></div><div id="chessMarks" aria-hidden="true"></div><div id="promo" hidden></div></div>
@@ -94,6 +96,7 @@
 <script src="js/tutorial.js"></script>
 <script src="js/chess.js"></script>
 <script src="js/table.js"></script>
+<script src="js/tag.js"></script>
 <script src="js/main.js"></script>
 <script src="js/ui.js"></script>
 </body>

@@ -144,7 +144,7 @@
   $('again').onclick = () => { closeAfter(); $('spark').click(); };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !$('after').hidden && Date.now() > openAt) closeAfter(); });
 
-  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.watch?.show(m === 'watch'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); net.tag?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); OB.setTrack(m === 'spark' || m === 'trial' || m === 'watch' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.watch?.show(m === 'watch'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); net.tag?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); net.mod?.show(); window.__orb.resize(1); OB.setTrack(m === 'spark' || m === 'trial' || m === 'watch' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
 
   // The other players' positions arrive a little late. In tag that would show people behind where they really are, so draw
   // them where they are heading by now, stopping at walls and floors
@@ -171,27 +171,28 @@
       this.tutorial?.draw(); this.trial?.draw(scene); this.table?.draw(scene);
       if (scene.track.finish) layer.lineStyle(4, 0xffb36b, .8).lineBetween(scene.track.finish, 30, scene.track.finish, 1200);
       const live = new Set();
-      for (let [id, x, y, s, name, hx, hy, vx, vy, angle, boss] of others) {
+      for (let [id, x, y, s, name, hx, hy, vx, vy, angle, boss, size = 1] of others) {
         if (this.tag?.playing && this.tag.has(id)) [x, y] = ahead(scene.orb, x, y, vx, vy);
         live.add(id);
         let o = seen.get(id);
         if (!o) {
           const face = scene.add.image(0, 0, s);
-          seen.set(id, o = { x, y, face, ball: scene.add.container(x, y, [face]).setDepth(6.5), squash: { a: 0, n: 0 }, trail: [], label: scene.add.text(x, y, name, { fontFamily: 'Sora, sans-serif', fontStyle: '600', fontSize: '14px', color: '#ffffff', stroke: '#0c1020', strokeThickness: 4 }).setResolution(2).setOrigin(.5).setDepth(8) });
+          seen.set(id, o = { x, y, face, ball: scene.add.container(x, y, [face]).setDepth(6.5), squash: { a: 0, n: 0 }, trail: [], size, label: scene.add.text(x, y, name, { fontFamily: 'Sora, sans-serif', fontStyle: '600', fontSize: '14px', color: '#ffffff', stroke: '#0c1020', strokeThickness: 4 }).setResolution(2).setOrigin(.5).setDepth(8) });
         }
         o.x += (x - o.x) * .35; o.y += (y - o.y) * .35; // interpolate between snapshots
-        o.label.setPosition(o.x, o.y - 36);
+        o.size += (size - o.size) * .2; const top = o.y - 14 - OB.R * o.size;
+        o.label.setPosition(o.x, top);
         if (o.label.text !== name) o.label.setText(name);
         if (boss) { // diamond OWNER or gun CO-OWNER badge, then the name, centred together above the ball
           const wide = boss === 'co' ? 141 : 80, w = wide + 4 + o.label.width;
-          (o.badge ||= scene.add.image(0, 0, 'ownerTag').setDepth(8)).setTexture(boss === 'co' ? 'coTag' : 'ownerTag').setDisplaySize(wide, 20).setPosition(o.x - w / 2 + wide / 2, o.y - 36); o.label.x = o.x + w / 2 - o.label.width / 2;
+          (o.badge ||= scene.add.image(0, 0, 'ownerTag').setDepth(8)).setTexture(boss === 'co' ? 'coTag' : 'ownerTag').setDisplaySize(wide, 20).setPosition(o.x - w / 2 + wide / 2, top); o.label.x = o.x + w / 2 - o.label.width / 2;
         }
         o.badge?.setVisible(!!boss);
         if (o.boss !== boss) o.label.setColor(OB.nameColor(o.boss = boss));
         OB.dress(o.face, s, scene.time.now);
         o.roll = (o.roll ?? angle) + (angle - (o.roll ?? angle)) * .35;
-        OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll);
-        scene.fx.trailFor(o.trail, o, Math.hypot(vx, vy), OB.skinOf(s).color, OB.skinOf(s).glow, OB.skinOf(s).special); o.skin = s;
+        OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll, o.size);
+        scene.fx.trailFor(o.trail, o, Math.hypot(vx, vy), OB.skinOf(s).color, OB.skinOf(s).glow, OB.skinOf(s).special, o.size); o.skin = s;
         o.squash.n *= Math.pow(.82, scene.fx.k);
         if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }
@@ -204,7 +205,7 @@
   const view = v => { for (const id of ['home', 'orbs', 'board', 'trials']) $(id).hidden = id !== v; };
   $('orbsTab').onclick = () => { socket?.emit('who', token); view('orbs'); };
   $('back').onclick = $('boardBack').onclick = () => view('home');
-  OB.ui = { socket, hello, closeAfter, setMode, view, stopRoll, later, beat, snd, pic, gem, nameTag, mapCard: card, msg, line: (...a) => line(...a), forget: () => hist.clear() }; // for the other files
+  OB.ui = { socket, hello, closeAfter, setMode, view, stopRoll, later, beat, snd, pic, gem, nameTag, badge, mapCard: card, msg, line: (...a) => line(...a), forget: () => hist.clear() }; // for the other files
   if (!socket) { $('global').onclick = $('spark').onclick = $('ranks').onclick = () => { $('status').textContent = 'Online play needs the game server. Run it from the source zip (see README).'; }; return; }
 
   // the Online Race button doubles as "Cancel" while matchmaking
@@ -255,7 +256,7 @@
     const h = hist.get(me.n)?.orb, s = me.orb, orb = window.__orb;
     if (!h) return;
     for (const n of hist.keys()) if (n <= me.n) hist.delete(n);
-    if (Math.hypot(s.x - h.x, s.y - h.y) < .5 && Math.hypot(s.vx - h.vx, s.vy - h.vy) < .5 && !s.hook === !h.hook && !s.seat === !h.seat && !s.fast === !h.fast) return;
+    if (Math.hypot(s.x - h.x, s.y - h.y) < .5 && Math.hypot(s.vx - h.vx, s.vy - h.vy) < .5 && !s.hook === !h.hook && !s.seat === !h.seat && !s.fast === !h.fast && s.size === h.size) return;
     // Wrong guess: go back to the server's state and replay the controls it hasn't seen yet. (Adding the old
     // error to the current speed instead is what used to fling the orb around.)
     const { x, y } = orb.body.position;
@@ -298,7 +299,7 @@
       if (!t.stack.children.length) { t.box.remove(); talks.delete(id); continue; }
       const mine = id === socket.id, o = mine ? stage.orb.view || stage.orb.body.position : seen.get(id);
       t.box.hidden = !o; if (!o) continue;
-      const up = (mine ? 34 : 56) + (net.tag?.isIt(id) ? 26 : 0); // above the ball, or above the name: you don't see your own
+      const up = (mine ? 12 : 34) + OB.R * (mine ? stage.orb.size : o.size) + (net.tag?.isIt(id) ? 26 : 0); // above the ball, or above the name: you don't see your own
       t.box.style.transform = `translate(${((o.x - cam.worldView.x) * cam.zoom).toFixed(1)}px,${((o.y - up - cam.worldView.y) * cam.zoom).toFixed(1)}px)`;
     }
   };
@@ -336,6 +337,7 @@
     $('toast').hidden = false; clearTimeout(toastEnd); toastEnd = setTimeout(() => { $('toast').hidden = true; }, 6000);
   });
   socket.on('notice', t => line(t));
+  socket.on('banned', t => { closeAfter(); search(false); if (window.__orb) { setMode('practice'); OB.pause(); } view('home'); $('status').textContent = t; });
   socket.on('typing', ({ id, on }) => { if (net.mode === 'global') dots(id, on); });
   socket.on('chat', ({ id, name, text, owner: boss }) => {
     if (net.mode !== 'global') return;

@@ -251,3 +251,17 @@ body.touch #tagBox{right:auto;left:8px;top:calc(114px + env(safe-area-inset-top,
 #menu .orb.special[aria-pressed=true]{box-shadow:0 0 34px rgba(190,120,255,.85)}#menu .orb.special.locked{box-shadow:0 0 16px rgba(160,77,255,.3)}
 .orb.special img.glow{box-shadow:0 0 14px #5fd4ff,0 0 34px #a04dff;animation:float 3.2s ease-in-out infinite}.orb.special.locked img{filter:brightness(.75)}
 @media (prefers-reduced-motion:reduce){.orb.special::before,.orb.special img.glow{animation:none}}
+
+/* the mod menu */
+#modBtn{position:fixed;top:16px;right:134px;width:auto;margin:0;padding:9px 16px;font:500 13px Orbitron,sans-serif;letter-spacing:.1em;background:rgba(58,14,22,.8);border-color:#a33a48}#modBtn:hover{background:#6b1a27}
+#mods{position:fixed;right:16px;top:66px;box-sizing:border-box;width:330px;max-height:calc(100vh - 82px);overflow-y:auto;overscroll-behavior:contain;padding:12px 14px;background:rgba(8,14,32,.94);border:1px solid #a33a48;border-radius:12px;font-size:13px}
+#modBtn[hidden],#mods[hidden],body:has(#menu:not([hidden])) :is(#mods,#modBtn){display:none}
+#mods header{display:flex;align-items:center;justify-content:space-between}#mods h3{margin:0;font:500 16px Orbitron,sans-serif;letter-spacing:.06em}#mods button{width:auto;margin:0;padding:7px 10px;font-size:13px;border-radius:8px}#mods button:disabled{opacity:.4;cursor:default}
+#modList{margin:10px 0 0;padding:4px;max-height:168px;overflow-y:auto;overscroll-behavior:contain;list-style:none;background:rgba(150,170,255,.07);border-radius:9px}#modList li{margin:0;padding:0}
+#modList button{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;padding:6px 9px;background:none;border-color:transparent;text-align:left}#modList button:hover{background:rgba(150,170,255,.12)}#modList button[aria-pressed=true]{background:#1d4a8a}
+#modList b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}#modList small{flex:none;max-width:55%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#a9bddf}
+.modRow h4{margin:12px 0 6px;font-size:13px;font-weight:600;color:#c5d6f2;overflow-wrap:anywhere}.modRow>div{display:flex;flex-wrap:wrap;gap:6px}#mods .modRow .on{background:#2a62b0;border-color:#6fe7ff}#mods .danger{background:#6b1a27;border-color:#ff5a6a}
+#mods .modOrb{padding:3px;line-height:0}.modOrb img{width:34px;height:34px;object-fit:contain}#mods .modRank{flex:1 0 62px;padding:6px 2px;text-align:center}.modRank img{display:block;width:26px;height:26px;margin:0 auto 3px}.modRank small{font-size:10px}
+#modNote{min-height:18px;margin:10px 0 0;color:#ffe08a}
+body:not(.touch):has(#mods:not([hidden])) #tagBox{right:362px}
+body.touch #modBtn{top:calc(8px + env(safe-area-inset-top,0px));right:auto;left:154px;padding:12px 10px;font-size:12px}body.touch #mods{top:calc(60px + env(safe-area-inset-top,0px));right:8px;width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 76px);max-height:calc(100dvh - 76px);z-index:2}

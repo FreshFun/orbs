@@ -13,3 +13,6 @@ Hosts that wipe files on every update (such as Render's free plan) need an onlin
 Owner role: it belongs to the username FreshFun, and the first browser to pick it keeps it. Optional lock: set the OWNER_KEY environment variable, then type /owner yourpassword in Global chat to get the name.
 
 Co-owner role: it belongs to the username Jacob. Set the JACOB_KEY environment variable to its password; whoever picks that name is then asked for it. Without JACOB_KEY nobody can have the name.
+
+Mod menu: FreshFun and Jacob have it in Global (the Mod menu button, or M). A ban belongs to the player's browser.
+Bots: FreshFun can type /bots in Global chat to call 20 of them, and again to send them away. js/bots.js is how they play.

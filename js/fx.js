@@ -36,22 +36,22 @@ OB.FX = class {
     } else this.burst(p.x, p.y, 24, 0xffb36b, 4, -x * 1.5, -y * 1.5);
     if (other) return; this.punch = .5; this.sound(420, .25, 'sawtooth');
   }
-  trailFor(trail, p, sp, color, glow, special) {
+  trailFor(trail, p, sp, color, glow, special, size = 1) {
     const g = this.g;
     const from = trail.at(-1); trail.push({ x: p.x, y: p.y, s: from ? (from.s || 0) + Math.hypot(p.x - from.x, p.y - from.y) : 0 }); if (trail.length > (special ? 34 : 22)) trail.shift(); // s: how far the ball has come
     if (special) this.sparkle(p, sp);
-    if (glow) return this.glowTrail(trail, p, sp, color, glow, special);
+    if (glow) return this.glowTrail(trail, p, sp, color, glow, special, size);
     trail.forEach((q, i) => {
       const o = trail[i - 1];
       if (!o || sp <= 4 || Math.hypot(q.x - o.x, q.y - o.y) >= 90) return;
       const c = color === 'rainbow' ? Phaser.Display.Color.HSVToRGB(this.scene.time.now / 2400 % 1, .9, 1).color : sp > 16 ? 0xffb36b : color;
-      g.lineStyle(i * .9, c, i / 60).lineBetween(o.x, o.y, q.x, q.y);
+      g.lineStyle(i * .9 * size, c, i / 60).lineBetween(o.x, o.y, q.x, q.y);
     });
   }
   // A glowing trail: one smooth ribbon as wide as the ball, bright in the middle and fading out to the sides and the tail.
   // It ends on the ball's round outline, so it joins the back of the ball without covering it (some balls are see-through)
-  glowTrail(trail, p, sp, color, glow, special) {
-    const g = this.g, N = 4, last = trail.length - 1, bright = Math.min(1, (sp - 4) / 4) * (.4 + .25 * glow + (special ? .25 : 0)), long = OB.stretch(sp), wide = OB.R * .95 / long; if (last < 1 || bright <= 0) return;
+  glowTrail(trail, p, sp, color, glow, special, size) {
+    const g = this.g, N = 4, last = trail.length - 1, bright = Math.min(1, (sp - 4) / 4) * (.4 + .25 * glow + (special ? .25 : 0)), long = OB.stretch(sp), R = OB.R * size, wide = R * .95 / long; if (last < 1 || bright <= 0) return;
     let nx = 0, ny = 0;
     const pts = trail.map((q, i) => { // nx, ny: which way is sideways at this point
       const a = trail[Math.max(0, i - 1)], b = trail[Math.min(last, i + 1)], x = a.y - b.y, y = b.x - a.x, l = Math.hypot(x, y);
@@ -62,7 +62,7 @@ OB.FX = class {
     const tint = (t, w) => special ? blend(blend(DEEP, VIOLET, w), CYAN, Math.min(1, t * t * 1.7)) : color; // violet in the middle, cyan at the sides, deep blue at the tail
     // lines along the ribbon, from one side (-1) to the other (1); the ribbon is filled between neighbors
     const lines = Array.from({ length: N * 2 + 1 }, (_, n) => {
-      const t = n / N - 1, end = OB.R * .97 * long * Math.sqrt(1 - (t * wide * long / OB.R) ** 2), light = bright * (1 - t * t) ** 2; let stop = null;
+      const t = n / N - 1, end = R * .97 * long * Math.sqrt(1 - (t * wide * long / R) ** 2), light = bright * (1 - t * t) ** 2; let stop = null;
       const spot = m => ({ x: m.x + m.nx * wide * t * m.w, y: m.y + m.ny * wide * t * m.w, a: light * m.w, c: tint(t, m.w) });
       return pts.slice(1).map((b, i) => {
         const a = pts[i]; if (Math.hypot(a.x - b.x, a.y - b.y) >= 90) return stop = null; // a jump to another place
@@ -76,18 +76,18 @@ OB.FX = class {
       const s = lines[n - 1][i], q = lines[n][i]; if (!s || !q) continue;
       if (s[0] !== s[1]) fill(s[0], s[1], q[0]); if (q[0] !== q[1]) fill(s[1], q[1], q[0]);
     }
-    if (special) this.twist(pts, mix, bright);
+    if (special) this.twist(pts, mix, bright, R);
   }
   // ---- the Dimensional orb. Two lines winding around each other inside its trail; how far along they are comes from the
   // distance the ball has rolled, so they stay in place behind it instead of sliding along
-  twist(pts, mix, bright) {
+  twist(pts, mix, bright, R) {
     const g = this.g, CUTS = 3;
     for (const half of [0, Math.PI]) {
       let was = null;
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i]; if (Math.hypot(a.x - b.x, a.y - b.y) >= 90) { was = null; continue; }
         for (let j = 1; j <= CUTS; j++) {
-          const m = mix(a, b, j / CUTS), turn = m.s / 34 + half, out = Math.sin(turn) * OB.R * (.35 + .45 * m.w), now = { x: m.x + m.nx * out, y: m.y + m.ny * out }, near = .5 + .5 * Math.cos(turn), light = bright * m.w; // near: this part is on our side
+          const m = mix(a, b, j / CUTS), turn = m.s / 34 + half, out = Math.sin(turn) * R * (.35 + .45 * m.w), now = { x: m.x + m.nx * out, y: m.y + m.ny * out }, near = .5 + .5 * Math.cos(turn), light = bright * m.w; // near: this part is on our side
           if (was) g.lineStyle(6, half ? CYAN : PINK, .16 * light).lineBetween(was.x, was.y, now.x, now.y).lineStyle(1 + 1.4 * near, half ? 0xc9f3ff : 0xffd3ff, (.25 + .75 * near) * light).lineBetween(was.x, was.y, now.x, now.y);
           was = now;
         }
@@ -121,7 +121,7 @@ OB.FX = class {
   }
   draw(orb, dt) {
     const g = this.g.clear(), p = orb.view || orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
-    this.k = k; const skin = OB.net.skin || OB.skin; this.trailFor(this.trail, p, sp, skin.color, skin.glow, skin.special); this.drawSpecial(OB.net.still ? 0 : k);
+    this.k = k; const skin = OB.net.skin || OB.skin; this.trailFor(this.trail, p, sp, skin.color, skin.glow, skin.special, orb.size); this.drawSpecial(OB.net.still ? 0 : k);
     this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
     for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }
     this.rings = this.rings.filter(r => (r.life -= .055 * k) > 0);
@@ -145,9 +145,9 @@ const CYAN = 0x5fd4ff, VIOLET = 0xa04dff, PINK = 0xff7df2, DEEP = 0x3b2bff;
 const blend = (a, b, f) => [16, 8, 0].reduce((c, n) => c | Math.round((a >> n & 255) + ((b >> n & 255) - (a >> n & 255)) * f) << n, 0);
 OB.stretch = sp => 1 + Math.max(0, sp - 9) * .012; // how much longer the ball gets at speed
 // squash along the impact normal, stretch along velocity; `roll` is how far the ball has turned
-OB.deform = (ball, face, x, y, vx, vy, squash, roll) => {
+OB.deform = (ball, face, x, y, vx, vy, squash, roll, size = 1) => {
   const hit = squash.n > .04, a = hit ? squash.a : Math.atan2(vy, vx), sx = hit ? 1 - squash.n : OB.stretch(Math.hypot(vx, vy));
-  face.setRotation(roll - a); ball.setPosition(x, y).setRotation(a).setScale(sx, 1 / sx);
+  face.setRotation(roll - a); ball.setPosition(x, y).setRotation(a).setScale(sx * size, size / sx);
 };
 OB.skinOf = id => OB.SKINS.find(s => s.id === id) || OB.SKINS[0];
 // a picture of soft round light: even inside the ball, then fading slower and slower outside it, so you can't see where it ends

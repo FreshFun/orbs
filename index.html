@@ -40,6 +40,9 @@
 <div id="watchBar"><button id="watchPlay"></button><button id="watchLess" aria-label="Back 1 second">−1s</button><button id="watchMore" aria-label="Forward 1 second">+1s</button><input type="range" id="watchAt" min="0" step="1" aria-label="Place in the run"><div id="watchRates" role="group" aria-label="Playback speed"></div><button id="watchBack">Back</button></div>
 <small id="watchHelp">Space: pause &nbsp;•&nbsp; ← →: 1 second &nbsp;•&nbsp; , and . : one step at a time</small></section>
 <button id="menuBtn" title="Esc also opens the menu">☰ Menu</button>
+<button id="modBtn" title="M also opens it" hidden>Mod menu</button>
+<section id="mods" aria-label="Mod menu" hidden><header><h3>Mod menu</h3><button id="modClose" aria-label="Close the mod menu">✕</button></header>
+<ol id="modList"></ol><div id="modDo"></div><p id="modNote" role="status"></p><div id="modBans"></div></section>
 <div id="pad">
 <div class="dpad"><button data-k="KeyW" aria-label="Up">▲</button><button data-k="KeyA" aria-label="Left">◀</button><button data-k="KeyD" aria-label="Right">▶&#xFE0E;</button><button data-k="KeyS" aria-label="Down">▼</button></div>
 <div class="acts"><button data-k="ShiftLeft">Boost</button><button data-k="Space">Jump</button></div>
@@ -98,6 +101,7 @@
 <script src="js/chess.js"></script>
 <script src="js/table.js"></script>
 <script src="js/tag.js"></script>
+<script src="js/mod.js"></script>
 <script src="js/main.js"></script>
 <script src="js/ui.js"></script>
 </body>

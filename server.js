@@ -23,19 +23,20 @@ const OWNER = process.env.OWNER_KEY ? sha(process.env.OWNER_KEY.trim()) : null;
 // the owner badge belongs to whoever holds this name
 const OWNER_NAME = 'FreshFun';
 const isOwner = prof => !!prof?.holder && prof.name === OWNER_NAME;
-// The co-owner: this name only opens with its password, which is the JACOB_KEY in the server's environment (never in the code).
-// Until that is set, nobody can have the name.
-const CO = process.env.JACOB_KEY ? sha(process.env.JACOB_KEY.trim()) : null, CO_NAME = 'Jacob';
-const role = prof => isOwner(prof) || (!!prof?.co && prof.name === CO_NAME && 'co'); // true = owner, 'co' = co-owner, false = everyone else
+// Admin names only open with their password, which is set in the server's environment (never in the code). Until it is set,
+// nobody can have the name. flag: what marks the player who gave the right password.
+const ADMINS = [['Jacob', 'co', process.env.JACOB_KEY]].map(([name, flag, key]) => ({ name, flag, key: key?.trim() ? sha(key.trim()) : null }));
+const role = prof => isOwner(prof) || (!!prof?.co && prof.name === 'Jacob' && 'co'); // true = owner, 'co' = co-owner, false = everyone else
+const isMod = prof => isOwner(prof) || ADMINS.some(a => prof?.[a.flag] && prof.name === a.name); // who has the mod menu
 let tries = []; // when wrong passwords were typed: at most 10 a minute, so nobody can guess their way in
 // usernames are unique: capitals, spaces, dashes and look-alike digits don't make a new name
 const fold = n => String(n || '').toLowerCase().replace(/[013457]/g, d => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' })[d]).replace(/[^a-z0-9]/g, '');
 const spare = () => `Orb${crypto.randomInt(10000, 100000)}`;
 global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
-['config', 'level', 'orb', 'chess'].forEach(f => require(`./js/${f}.js`));
+['config', 'level', 'orb', 'chess', 'bots'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 0; // FINISH overrides every map, for testing
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/tag.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'img/coowner.png', 'img/gun.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/tag.js', 'js/mod.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'img/coowner.png', 'img/gun.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
@@ -135,7 +136,7 @@ const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
 const dayNow = (tz = 0) => Math.floor((Date.now() - tz * 60000) / 86400000); // tz: minutes behind UTC, so days change at the player's midnight
 const stats = prof => {
-  const run = map => prof?.tt?.[map]?.[0], me = { owner: role(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, sky: run('Skyline') < OB.SKY ? 1 : 0, sky10: run('Skyline') <= OB.SKY_TOP ? 1 : 0, weave: run('The Weave') < OB.WEAVE ? 1 : 0, tower: run('Tower Climb') < OB.TOWER ? 1 : 0, chess: prof?.chess || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
+  const run = map => prof?.tt?.[map]?.[0], me = { owner: role(prof), mod: isMod(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, sky: run('Skyline') < OB.SKY ? 1 : 0, sky10: run('Skyline') <= OB.SKY_TOP ? 1 : 0, weave: run('The Weave') < OB.WEAVE ? 1 : 0, tower: run('Tower Climb') < OB.TOWER ? 1 : 0, chess: prof?.chess || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
   me.orbs = OB.SKINS.filter(k => k.need && k.need.stat !== 'orbs' && OB.unlocked(k, me)).length; // earned orbs, for the one that needs a collection
   return me;
 };
@@ -144,30 +145,32 @@ const allowed = (id, me) => { const k = OB.SKINS.find(k => k.id === id); return 
 const openSkins = me => OB.SKINS.filter(k => OB.unlocked(k, me)).map(k => k.id);
 
 const played = t => t >= 3600 ? `${t / 3600 | 0}h ${t % 3600 / 60 | 0}m` : `${t / 60 | 0}m`;
+const BANNED = 'You are banned from playing online.';
 function claim(id, raw, pass) {
   const prof = db[id] || { r: 1000, w: 0, l: 0 };
+  if (prof.ban) return { error: BANNED };
   let name = String(raw || '').replace(/[^\w -]/g, '').trim().slice(0, 16);
   if (!fold(name)) name = prof.name || spare();
   if (/owner/i.test(name) || matcher.hasMatch(name) || cruel(name)) return { error: 'Pick a different username' };
   const k = fold(name), mine = fold(OWNER_NAME), others = Object.keys(db).filter(o => o !== id).map(o => db[o]);
-  const taken = { error: `"${name}" is taken. Pick another username.` };
+  const taken = { error: `"${name}" is taken. Pick another username.` }, admin = ADMINS.find(a => fold(a.name) === k);
   if (k.includes(mine) && !prof.holder) {
     // first pick wins; with OWNER_KEY set, only the /owner command can hand it out
     if (k !== mine || OWNER || others.some(x => x.holder)) return taken;
     prof.holder = true;
-  } else if (k === fold(CO_NAME) && !prof.co) {
-    if (!CO) return taken;
+  } else if (admin && !prof[admin.flag]) {
+    if (!admin.key) return taken;
     const ask = error => ({ error, locked: true });
-    if (typeof pass !== 'string' || !pass) return ask(`The name ${CO_NAME} needs a password.`);
+    if (typeof pass !== 'string' || !pass) return ask(`The name ${admin.name} needs a password.`);
     tries = tries.filter(t => Date.now() - t < 60000); if (tries.length >= 10) return ask('Too many tries. Wait a minute.');
-    if (sha(pass.trim()) !== CO) { tries.push(Date.now()); return ask('Wrong password.'); }
-    for (const x of others) if (x.co || fold(x.name) === k) { // someone had it already, or he is on another device now
-      delete x.co; if (fold(x.name) !== k) continue; x.name = spare();
+    if (sha(pass.trim()) !== admin.key) { tries.push(Date.now()); return ask('Wrong password.'); }
+    for (const x of others) if (x[admin.flag] || fold(x.name) === k) { // someone had it already, or they are on another device now
+      delete x[admin.flag]; if (fold(x.name) !== k) continue; x.name = spare();
       for (const o of players) if (o.prof === x) { o.s.emit('you', stats(x)); o.s.emit('named', x.name); }
     }
-    prof.co = true;
+    prof[admin.flag] = true;
   } else if (name !== prof.name && others.some(x => fold(x.name) === k)) return taken;
-  prof.name = k === mine ? OWNER_NAME : k === fold(CO_NAME) ? CO_NAME : name;
+  prof.name = k === mine ? OWNER_NAME : admin ? admin.name : name;
   db[id] = prof; save();
   return { prof };
 }
@@ -195,11 +198,12 @@ const doing = p => {
 const whoIsOn = () => {
   const places = new Map();
   for (const p of players) { const at = doing(p); places.set(at, [...(places.get(at) || []), (p.prof || p.known)?.name || 'new player']); }
+  if (bots.size) places.set('Bots in Global', [...bots].map(b => b.prof.name));
   return [`${players.size} online`, ...[...places].sort(([a], [b]) => a.localeCompare(b)).map(([at, names]) => `${at} (${names.length}): ${names.sort((a, b) => a.localeCompare(b)).join(', ')}`)];
 };
 const list = a => Array.isArray(a) && a.length < 12;
 
-function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[(p.trial || races.get(room)).map]); p.q.length = 0; p.ev = []; }
+function enter(p, room) { p.room = room; p.s.join(room); p.orb = makeSim(room === 'global' ? OB.level : OB.tracks[(p.trial || races.get(room)).map]); if (room === 'global') p.orb.resize(p.size); p.q.length = 0; p.ev = []; }
 function leave(p) {
   p.trial = null; stand(p); quitTag(p);
   queue.delete(p);
@@ -276,7 +280,7 @@ setInterval(() => {
 // Tag in Global. Only people who joined at the Tag pad play; everyone else just hangs out and can't be tagged.
 // Two or more in line start a countdown. Whoever was IT for the least time when the round ends wins.
 const TAG = { WAIT: 10000, LENGTH: 120000, HEAD: 3000, SAFE: 2000, READY: 600, TOUCH: 50, AWAY: 12000 }; // ms, and how close (between the middles of the balls) counts as a tag
-const tag = { line: [], go: 0, game: null, last: null, called: 0 }; // line: who plays next, go: when the round starts, game: { list: player -> ms spent as IT, it, since, ready, safe, safeTo, end }
+const tag = { line: [], go: 0, game: null, last: null, called: 0, always: null }; // always: a mod who stays IT whatever happens, line: who plays next, go: when the round starts, game: { list: player -> ms spent as IT, it, since, ready, safe, safeTo, end }
 const who = p => [p.s.id, p.prof.name, role(p.prof)];
 const itFor = (g, p) => g.list.get(p) + (p === g.it ? Math.max(0, Math.min(Date.now(), g.end) - g.since) : 0);
 const tagView = () => {
@@ -290,12 +294,13 @@ function makeIt(p, wait, safe) {
   if (g.it && g.list.has(g.it)) { g.list.set(g.it, itFor(g, g.it)); g.it.orb.fast = false; }
   Object.assign(g, { it: p, since: now + wait, ready: now + wait, safe, safeTo: now + TAG.SAFE }); p.orb.fast = true; p.active = now;
 }
-function joinTag(p, again) {
+function joinTag(p, again, anywhere) {
   const at = p.orb.body.position, pad = OB.level.tag, all = [...tag.line, ...(tag.game?.list.keys() || [])];
   if (p.room !== 'global' || p.seat >= 0 || all.some(o => o === p || o.prof === p.prof)) return;
-  if (!(again && tag.last?.list.has(p) && Date.now() - tag.last.at < 30000) && Math.hypot(at.x - pad.x, at.y - pad.y) > 200) return;
+  if (!anywhere && !(again && tag.last?.list.has(p) && Date.now() - tag.last.at < 30000) && Math.hypot(at.x - pad.x, at.y - pad.y) > 200) return;
   tag.line.push(p); lineUp(); showTag();
-  if (tag.line.length === 1 && !tag.game && Date.now() - tag.called > 30000) { tag.called = Date.now(); io.to('global').emit('notice', `${p.prof.name} wants to play tag! Join at the Tag pad in the plaza.`); }
+  if (isOwner(p.prof)) for (const b of bots) b.coming = true; // when the owner plays, all the bots come along
+  if (tag.line.length === 1 && !tag.game && !p.bot && Date.now() - tag.called > 30000) { tag.called = Date.now(); io.to('global').emit('notice', `${p.prof.name} wants to play tag! Join at the Tag pad in the plaza.`); }
 }
 function quitTag(p) {
   const g = tag.game, i = tag.line.indexOf(p);
@@ -310,13 +315,14 @@ function quitTag(p) {
 function startTag() {
   tag.game = { list: new Map(tag.line.map(p => [p, 0])), it: null, end: Date.now() + TAG.HEAD + TAG.LENGTH }; tag.line = []; tag.go = 0;
   for (const p of tag.game.list.keys()) p.trail = [];
-  makeIt([...tag.game.list.keys()][crypto.randomInt(tag.game.list.size)], TAG.HEAD, null); showTag();
+  makeIt(tag.game.list.has(tag.always) ? tag.always : [...tag.game.list.keys()][crypto.randomInt(tag.game.list.size)], TAG.HEAD, null); showTag();
 }
 function endTag(full) { // full: false when the others left before the time was up, so nobody wins
   const g = tag.game, list = [...g.list.keys()].map(p => [p, itFor(g, p)]).sort((a, b) => a[1] - b[1]), best = list.filter(([, ms]) => ms === list[0][1]);
   g.it.orb.fast = false; tag.game = null; tag.last = { list: new Set(g.list.keys()), at: Date.now() };
   for (const [p] of list) p.s.emit('tagover', { full, list: list.map(([o, ms]) => [...who(o), ms]), win: full ? best.map(([o]) => o.s.id) : [] });
-  if (full) io.to('global').emit('notice', `${best.map(([o]) => o.prof.name).join(' and ')} won tag!`);
+  const names = best.sort(([a], [b]) => !!a.bot - !!b.bot).map(([o]) => o.prof.name), more = names.length - 3; // people first; with a crowd, not everyone
+  if (full) io.to('global').emit('notice', `${more > 0 ? `${names.slice(0, 3).join(', ')} and ${more} other${more > 1 ? 's' : ''}` : names.join(' and ')} won tag!`);
   lineUp(); showTag();
 }
 // after each step of a player in the round: did IT touch someone? Everyone is also checked where they were a moment ago, because the
@@ -325,9 +331,10 @@ function touched(p) {
   const g = tag.game; if (!g?.list.has(p)) return;
   const { x, y } = p.orb.body.position, now = Date.now(); p.trail.push({ x, y }); if (p.trail.length > 4) p.trail.shift();
   if (now < g.ready) return;
-  const at = g.it.orb.body.position, hit = o => o !== g.it && !(o === g.safe && now < g.safeTo) && o.trail.some(q => Math.hypot(q.x - at.x, q.y - at.y) < TAG.TOUCH);
+  const at = g.it.orb.body.position, hit = o => o !== g.it && !(o === g.safe && now < g.safeTo) && !(now < o.freeTo) && o.trail.some(q => Math.hypot(q.x - at.x, q.y - at.y) < TAG.TOUCH - 2 * OB.R + g.it.orb.r + o.orb.r);
   const got = p === g.it ? [...g.list.keys()].find(hit) : hit(p) && p;
-  if (got) { makeIt(got, TAG.READY, g.it); showTag(); }
+  if (got && g.it === tag.always) { got.freeTo = now + TAG.SAFE; io.to('global').emit('tagged', g.it.s.id, got.s.id); } // they stay IT
+  else if (got) { makeIt(got, TAG.READY, g.it); showTag(); }
 }
 setInterval(() => {
   const g = tag.game, now = Date.now();
@@ -336,11 +343,109 @@ setInterval(() => {
   if (g && now - g.it.active > TAG.AWAY) { const p = g.it; quitTag(p); p.s.emit('notice', 'You left tag because you stopped moving while you were IT.'); }
 }, 100);
 
+// Bots: the owner types /bots in Global to call 20 of them, and again to send them away. They act by themselves (js/bots.js)
+// and look like players to the rest of this file, except that messages to them go nowhere. Nothing about them is saved, and they
+// aren't counted as people online.
+const bots = new Set(), nobody = { emit() {} };
+let walls = null; // the map they all share
+function callBots() {
+  walls ||= OB.liteSolids(OB.level);
+  const used = new Set(Object.values(db).map(x => fold(x.name))), names = OB.BOT_NAMES.filter(n => !used.has(fold(n))).sort(() => Math.random() - .5), looks = OB.SKINS.map(k => k.id).sort(() => Math.random() - .5);
+  for (let i = 0; i < 20; i++) {
+    const b = { bot: true, s: { id: `bot${i}`, emit() {}, join() {}, leave() {}, to: () => nobody }, prof: { name: names[i] || spare(), r: 1000 }, skin: looks[i % looks.length], room: 'global', orb: OB.liteOrb(OB.level, walls), seat: -1, size: 1, trail: [], ev: [], active: 0, coming: false };
+    b.fx = recorder(b); b.orb.reset({ x: OB.level.spawn.x + (i - 9.5) * 70, y: OB.level.spawn.y - 120 * Math.random() }); b.mind = new OB.Brain(b.orb); bots.add(b);
+  }
+}
+function sendBotsAway() { for (const b of [...bots]) { bots.delete(b); quitTag(b); } }
+// where a bot should be heading: the pad, away from IT, or after someone. Looked up a few times a second, so they react like people
+function aimBot(b, now) {
+  const g = tag.game, at = b.orb.body.position, pad = OB.level.tag, far = o => Math.hypot(o.orb.body.position.x - at.x, o.orb.body.position.y - at.y);
+  if (b.coming || tag.line.includes(b)) return { to: { x: pad.x + (b.spot ??= Math.random() * 260 - 130) }, calm: true };
+  if (!g?.list.has(b)) return {};
+  if (g.it !== b) return { from: g.it.orb.body.position };
+  if (now < g.ready) return {};
+  const near = [...g.list.keys()].filter(o => o !== b && !(o === g.safe && now < g.safeTo)).sort((x, y) => far(x) - far(y))[0];
+  return near ? { to: near.orb.body.position } : {};
+}
+function moveBots(now) {
+  if (![...players].some(p => p.room === 'global')) return; // nobody to see them
+  for (const b of bots) {
+    if (b.coming) {
+      if (tag.line.includes(b) || tag.game?.list.has(b)) b.coming = false;
+      else if (Math.hypot(b.orb.body.position.x - OB.level.tag.x, b.orb.body.position.y - OB.level.tag.y) < 190 || (tag.go && tag.go - now < 900)) joinTag(b, false, true); // the last ones make it just in time
+    }
+    if (b.mind.n % 12 === 0 || !b.aim) b.aim = aimBot(b, now);
+    b.active = now; b.orb.step(OB.toInput(b.mind.think(b.aim)), b.fx); touched(b);
+    if (b.ev.length && tick % 3 === 0) { io.to('global').emit('fx', b.s.id, b.ev); b.ev = []; }
+  }
+}
+// bots never play tag by themselves: once the last person leaves, so do they
+setInterval(() => {
+  if (tag.line.length && tag.line.every(p => p.bot)) { tag.line = []; lineUp(); showTag(); }
+  if (tag.game && [...tag.game.list.keys()].every(p => p.bot)) endTag(false);
+  if (!tag.line.some(p => isOwner(p.prof))) for (const b of bots) b.coming = false;
+}, 250);
+
+// The mod menu (js/mod.js) for the owner and the admin names. Each action gets the mod (p) and what they asked for (d), and
+// answers with a short note. Every one is checked here, so changing the page can't give anyone these powers.
+const everyone = () => [...players, ...bots], nameOf = t => (t.prof || t.known)?.name;
+const SIZES = [.5, 1, 1.5, 2, 3];
+const find = d => everyone().find(o => o.s.id === d.id && nameOf(o)), GONE = 'They already left.';
+const tell = (prof, before) => { // send a player their new progress, with a pop-up for each new orb
+  const me = stats(prof), open = openSkins(me), fresh = before ? open.filter(id => !before.includes(id)) : [];
+  for (const o of players) if ((o.prof || o.known) === prof) { if (o.prof) o.open = open; o.s.emit('you', me); if (fresh.length) o.s.emit('unlock', fresh); }
+};
+const MOD = {
+  tp(p, d) {
+    const t = find(d); if (!t) return GONE;
+    if (t === p) return ''; if (p.room !== 'global' || t.room !== 'global') return `${nameOf(t)} is not in Global.`;
+    stand(p); const { x, y } = t.orb.body.position; p.orb.reset({ x, y: y - Math.max(0, p.orb.r - t.orb.r) }); p.trail = []; return `You are at ${nameOf(t)}.`;
+  },
+  hide(p, d) { p.hidden = d.on === true; return p.hidden ? 'Nobody can see your ball now.' : 'Everyone can see you again.'; },
+  size(p, d) {
+    const t = find(d); if (!t) return GONE; if (!SIZES.includes(d.size)) return '';
+    t.size = d.size; if (t.room === 'global') t.orb.resize(d.size); return `${t === p ? 'You are' : `${nameOf(t)} is`} ${d.size === 1 ? 'normal size' : `${d.size}x size`} now.`;
+  },
+  rank(p, d) {
+    if (!OB.RANKS[d.rank] || !Number.isInteger(d.rank)) return '';
+    const before = openSkins(stats(p.prof)); p.prof.r = OB.RANKS[d.rank].from || 1000; p.prof.peak = Math.max(p.prof.peak || 0, p.prof.r); save(); tell(p.prof, before); return `You are ${rank(p.prof.r)} now.`;
+  },
+  orb(p, d) {
+    const t = find(d), k = OB.SKINS.find(k => k.id === d.orb && !k.admin); if (!t) return GONE; if (!k || t.bot) return '';
+    const prof = t.prof || t.known, before = openSkins(stats(prof)); if (before.includes(k.id)) return `${prof.name} already has ${k.name}.`;
+    (prof.got ||= []).push(k.id); save(); tell(prof, before); return `${prof.name} has ${k.name} now.`;
+  },
+  // stay IT, in this round of tag and every one after it
+  always(p, d) {
+    if (d.on !== true) { if (tag.always === p) tag.always = null; return 'You can lose IT again.'; }
+    tag.always = p; const g = tag.game; if (g?.list.has(p) && g.it !== p) { makeIt(p, TAG.READY, null); showTag(); }
+    return g?.list.has(p) ? 'You are always IT now.' : "You'll be IT in every round of tag you join.";
+  },
+  it(p, d) {
+    const t = find(d), g = tag.game; if (!t) return GONE; if (!g?.list.has(t)) return `${nameOf(t)} is not in a round of tag.`;
+    if (tag.always && tag.always !== t) tag.always = null; if (g.it !== t) { makeIt(t, TAG.READY, null); showTag(); } return `${nameOf(t)} is IT.`;
+  },
+  // A ban belongs to the player's browser. Only the owner can ban other mods, and nobody can ban the owner
+  ban(p, d) {
+    const t = find(d); if (!t) return GONE; if (t.bot) return '';
+    const prof = t.prof || t.known; if (prof === p.prof) return "You can't ban yourself."; if (isOwner(prof) || (isMod(prof) && !isOwner(p.prof))) return `You can't ban ${prof.name}.`;
+    prof.ban = { by: p.prof.name, at: Date.now() }; save();
+    for (const o of [...players]) if ((o.prof || o.known) === prof) { leave(o); if (tag.always === o) tag.always = null; o.hidden = false; o.known = prof; o.prof = null; o.s.emit('banned', BANNED); }
+    return `${prof.name} is banned.`;
+  },
+  unban(p, d) { const x = Object.values(db).find(x => x.ban && x.name === d.name); if (!x) return ''; delete x.ban; save(); return `${x.name} can play again.`; }
+};
+const modView = p => ({
+  me: { id: p.s.id, hidden: p.hidden, always: tag.always === p, rank: OB.rankOf(p.prof.r) }, round: !!tag.game,
+  people: everyone().filter(o => nameOf(o)).map(o => { const prof = o.prof || o.known; return { id: o.s.id, name: prof.name, role: role(prof), at: o.bot ? 'Bot' : doing(o), here: o.room === 'global', tag: !!tag.game?.list.has(o), it: tag.game?.it === o, size: o.size, bot: !!o.bot, orbs: o.bot ? [] : openSkins(stats(prof)), safe: !!o.bot || isOwner(prof) || prof === p.prof || (isMod(prof) && !isOwner(p.prof)) }; }),
+  banned: Object.values(db).filter(x => x.ban).map(x => ({ name: x.name, by: x.ban.by }))
+});
+
 // Time trials: a player alone on a race map. The clock counts the steps of their own controls, starting with the first.
 const REC = 4, LONGEST = 18000; // a ghost holds the position every 4 steps; runs over 5 minutes are not kept
 const newRun = (map, id) => ({ map, id, n: 0, at: 0, path: [], x: 0, y: 0, hooks: [], hook: null, drifts: [], drift: 0, events: [], keys: [], held: 0, heldAt: 0, done: false });
 const worn = (x, key) => x.skin || x.tt[key][1]; // the orb a player has on now, the same on every map (older saves only know the one from the run)
-const times = key => Object.entries(db).filter(([, x]) => x.name && x.tt?.[key]).sort(([, a], [, b]) => a.tt[key][0] - b.tt[key][0]);
+const times = key => Object.entries(db).filter(([, x]) => x.name && !x.ban && x.tt?.[key]).sort(([, a], [, b]) => a.tt[key][0] - b.tt[key][0]);
 const record = (T, at) => { const x = Math.round(at.x), y = Math.round(at.y); T.path.push(x - T.x, y - T.y); T.x = x; T.y = y; }; // each entry is the change since the one before
 // what else a run shows, each with the step it happened on. hooks: [from, x, y, to, ...], drifts: [from, to, ...],
 // events: hard landings [step, 0, x, y, nx, ny, speed] and boosts [step, 1, x, y, dx, dy]
@@ -382,7 +487,7 @@ function start(a, b) {
 }
 
 io.on('connection', s => {
-  const p = { s, seat: -1, active: 0, trail: [], orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, id: null, trial: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
+  const p = { s, seat: -1, size: 1, hidden: false, active: 0, trail: [], orb: makeSim(), q: [], credit: 0, room: null, prof: null, skin: DEFAULT, open: null, id: null, trial: null, tz: 0, n: 0, chat: 0, typed: 0, ev: [] };
   p.fx = recorder(p);
   players.add(p);
   io.emit('count', players.size);
@@ -418,6 +523,7 @@ io.on('connection', s => {
   s.on('tagleave', () => quitTag(p));
   s.on('sit', i => { if (i === 0 || i === 1) sit(p, i); });
   s.on('stand', () => stand(p));
+  s.on('mod', (d, reply) => { if (typeof reply === 'function' && d && isMod(p.prof)) reply({ note: MOD[d.do] && Object.hasOwn(MOD, d.do) ? MOD[d.do](p, d) : '', ...modView(p) }); });
   s.on('move', m => { chessMove(p, m); if (p.seat >= 0) showTable(); }); // also after a refused move, so their board goes back to the real position
   s.on('rematch', () => {
     const g = table.game; if (!(p.seat >= 0) || !g?.over || g.again[p.seat] || !table.seats[1 - p.seat]) return;
@@ -461,6 +567,7 @@ io.on('connection', s => {
     const text = t.trim();
     if (text.startsWith('/')) { // commands are never shown to anyone, so a mistyped password doesn't leak
       if (/^\/players$/i.test(text) && isOwner(p.prof)) { for (const l of whoIsOn()) s.emit('notice', l); return; }
+      if (/^\/bots$/i.test(text) && isOwner(p.prof)) { const on = !bots.size; if (on) callBots(); else sendBotsAway(); return io.to('global').emit('notice', on ? `${bots.size} bots joined Global` : 'The bots left'); }
       const key = text.match(/^\/owner\s+(.+)$/i)?.[1];
       if (!key || !OWNER || sha(key) !== OWNER) return s.emit('notice', 'Unknown command or wrong password');
       // takes the name back if someone else got it first, or you switched browsers
@@ -478,7 +585,7 @@ io.on('connection', s => {
   });
   s.on('board', async () => {
     if (p.ready) await p.ready;
-    const me = p.prof, all = Object.values(db);
+    const me = p.prof, all = Object.values(db).filter(x => !x.ban);
     const top = (has, value, show, rankShown) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x), role(x), rankShown && OB.rankOf(x.r)]);
     s.emit('board', {
       ranked: top(x => x.w + x.l, x => x.r, x => `${rank(x.r)} ${x.r}`, true),
@@ -487,7 +594,7 @@ io.on('connection', s => {
         ...(me.history || []).slice(0, 5).map(h => `${h.won ? 'Won' : 'Lost'} vs ${h.vs} (${h.time}s)`)].join('\n') : ''
     });
   });
-  s.on('disconnect', () => { leave(p); players.delete(p); if (p.prof) save(); io.emit('count', players.size); });
+  s.on('disconnect', () => { leave(p); players.delete(p); if (tag.always === p) tag.always = null; if (isOwner(p.prof) && ![...players].some(o => o.prof === p.prof)) sendBotsAway(); if (p.prof) save(); io.emit('count', players.size); });
 });
 
 // time played: seconds spent in Global or a race, counted once per profile even with two tabs open
@@ -547,13 +654,15 @@ setInterval(() => {
         if (race && p.orb.body.position.x > (FINISH || OB.tracks[race.map].finish)) finish(race, p, true);
       }
     }
+    if (bots.size) moveBots(now);
     if (++tick % 3) continue;
+    const rows = [...players, ...bots].filter(o => o.room && !(o.hidden && o.room === 'global')).map(o => [o, [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y, round(o.orb.body.velocity.x), round(o.orb.body.velocity.y), round(o.orb.angle), role(o.prof), o.orb.size]]);
     for (const p of players) {
       if (!p.room) continue;
-      if (p.ev.length) { p.s.to(p.room).emit('fx', p.s.id, p.ev); p.ev = []; } // to() skips the sender
+      if (p.ev.length) { if (!p.hidden || p.room !== 'global') p.s.to(p.room).emit('fx', p.s.id, p.ev); p.ev = []; } // to() skips the sender
       p.s.volatile.emit('snap', {
         me: { n: p.n, orb: p.orb.save() },
-        others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y, round(o.orb.body.velocity.x), round(o.orb.body.velocity.y), round(o.orb.angle), role(o.prof)])
+        others: rows.filter(([o]) => o !== p && o.room === p.room).map(([, row]) => row)
       });
     }
   }

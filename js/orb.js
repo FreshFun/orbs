@@ -7,7 +7,15 @@ OB.Orb = class {
     this.level = level; this.M = M; this.solids = solids; this.scene = scene;
     this.body = scene.matter.add.circle(0, 0, OB.R, { friction: 0, frictionStatic: 0, frictionAir: 0, restitution: 0, inertia: Infinity });
     this.fast = false; // whoever is IT in tag is a bit faster
+    this.size = 1; // the mod menu can change it, in Global
     this.reset();
+  }
+  get r() { return OB.R * this.size; }
+  resize(k) {
+    if (k === this.size) return;
+    const was = this.r, by = k / this.size, B = this.M.Body, { x, y } = this.body.position; this.size = k;
+    B.scale(this.body, by, by); B.setInertia(this.body, Infinity); // still never turned by the physics engine
+    if (this.r > was && !this.seat) B.setPosition(this.body, { x, y: y - (this.r - was) }); // grow upward, not into the floor
   }
   reset(at = this.level.spawn) {
     this.M.Body.setPosition(this.body, at); this.M.Body.setVelocity(this.body, { x: 0, y: 0 });
@@ -20,19 +28,20 @@ OB.Orb = class {
     const { position: p, velocity: v } = this.body, at = s => this.solids.indexOf(s), g = this.ground;
     return {
       x: p.x, y: p.y, vx: v.x, vy: v.y, energy: this.energy, drift: this.drift, coyote: this.coyote, buffer: this.buffer,
-      face: this.face, angle: this.angle, spin: this.spin, drifting: this.drifting, fast: this.fast, seat: this.seat && { ...this.seat }, hook: this.hook && { ...this.hook },
+      face: this.face, angle: this.angle, spin: this.spin, drifting: this.drifting, fast: this.fast, size: this.size, seat: this.seat && { ...this.seat }, hook: this.hook && { ...this.hook },
       ground: g && { s: at(g.s), nx: g.nx, ny: g.ny }, touching: [...this.touching].map(at)
     };
   }
-  load({ x, y, vx, vy, ground, touching, hook, ...rest }) {
+  load({ x, y, vx, vy, ground, touching, hook, size = 1, ...rest }) {
+    this.resize(size);
     this.M.Body.setPosition(this.body, { x, y }); this.M.Body.setVelocity(this.body, { x: vx, y: vy });
     Object.assign(this, rest, { hook: hook && { ...hook }, ground: ground && { ...ground, s: this.solids[ground.s] }, touching: new Set(touching.map(i => this.solids[i])) });
   }
-  // closest surface point on every solid near the orb
+  // closest surface point on every solid near the orb; d: how far away it is
   contacts() {
     const p = this.body.position, out = [];
     for (const s of this.solids) {
-      const b = s.body.bounds, m = OB.R + 3;
+      const b = s.body.bounds, m = this.r + 3;
       if (p.x < b.min.x - m || p.x > b.max.x + m || p.y < b.min.y - m || p.y > b.max.y + m) continue;
       let best = 1e9, nx = 0, ny = 0;
       const v = s.body.vertices;
@@ -42,14 +51,14 @@ OB.Orb = class {
         const dx = p.x - a.x - ex * t, dy = p.y - a.y - ey * t, d = Math.hypot(dx, dy);
         if (d < best) { best = d; nx = dx / d; ny = dy / d; }
       });
-      if (best < m) out.push({ s, nx, ny });
+      if (best < m) out.push({ s, nx, ny, d: best });
     }
     return out;
   }
   // first grappleable point along the aim line; slick surfaces block it
   cast(aim) {
     const p = this.body.position, a = Math.atan2(aim.y - p.y, aim.x - p.x);
-    for (let d = OB.R + 4; d < OB.ROPE; d += 5) {
+    for (let d = this.r + 4; d < OB.ROPE; d += 5) {
       const q = { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d };
       const hit = this.solids.find(s => this.M.Vertices.contains(s.body.vertices, q));
       if (hit) return hit.slick ? null : q;
@@ -83,7 +92,7 @@ OB.Orb = class {
         vt *= .998;
         this.drift = Math.min(100, this.drift + Math.abs(vt) * .14);
         vx = tx * vt - g.nx * .7; vy = ty * vt - g.ny * .7; // stick to curves, keep speed
-        if (Math.random() < .5) fx.burst(p.x - g.nx * C.R, p.y - g.ny * C.R, 1, 0xffb36b, 3);
+        if (Math.random() < .5) fx.burst(p.x - g.nx * this.r, p.y - g.ny * this.r, 1, 0xffb36b, 3);
       } else if (dir) {
         const along = vt * dir; // input never removes speed above the run cap
         if (along < RUN) { const add = Math.min(RUN - along, C.ACCEL * (along < 0 ? C.TURN : 1)) * dir; vx += add * tx; vy += add * ty; }
@@ -136,7 +145,7 @@ OB.Orb = class {
       if (z[4] === 'wind') { if (vy > -z[5]) vy = Math.max(-z[5], vy - 1); }
       else { const s = Math.hypot(vx, vy); if (s > 2) { vx *= 1 + 1.2 / s; vy *= 1 + 1.2 / s; } }
     }
-    const sp = Math.hypot(vx, vy), max = (this.level.max || C.MAX) * (this.fast ? 1.1 : 1);
+    const sp = Math.hypot(vx, vy), max = Math.min((this.level.max || C.MAX) * (this.fast ? 1.1 : 1), this.size < 1 ? 22 + this.r : 99); // tiny balls would pop through walls any faster
     if (sp > max) { vx *= max / sp; vy *= max / sp; }
     this.M.Body.setVelocity(b, { x: vx, y: vy });
 
@@ -159,7 +168,7 @@ OB.Orb = class {
     }
     this.touching = seen; this.ground = ground;
     if (hardest) {
-      const { speed, nx, ny } = hardest, x = p.x - nx * OB.R, y = p.y - ny * OB.R;
+      const { speed, nx, ny } = hardest, x = p.x - nx * this.r, y = p.y - ny * this.r;
       fx.impact(x, y, nx, ny, speed);
       // hard hits bounce; holding S absorbs them
       if (speed > OB.IMPACT + 3 && !input.down('KeyS')) {
@@ -169,7 +178,7 @@ OB.Orb = class {
       }
     }
     const bv = this.body.velocity;
-    this.spin = this.ground ? (bv.x * -this.ground.ny + bv.y * this.ground.nx) / OB.R : this.spin * .99;
+    this.spin = this.ground ? (bv.x * -this.ground.ny + bv.y * this.ground.nx) / this.r : this.spin * .99;
     this.angle += this.spin;
   }
 };

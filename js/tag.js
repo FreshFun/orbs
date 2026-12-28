@@ -12,7 +12,7 @@
   const spent = r => r[3] + (isIt(r[0]) ? Math.max(0, Math.min(passed(), V.game.left)) : 0); // ms as IT
   const clock = ms => { const s = Math.ceil(Math.max(0, ms) / 1000); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
   const people = n => n === 1 ? '1 player' : `${n} players`;
-  const names = list => list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
+  const names = list => list.length > 4 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} others` : list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
 
   // the panel: the time, one line of text, and everyone in the round with the least time as IT first
   const fill = (rows, best) => {
@@ -29,7 +29,7 @@
     if (g) { time = clock(g.left - passed()); text = isIt(mine()) ? "You're IT! Tag someone" : `${row(g.it)[1]} is IT. Run!`; rows = g.list.map(r => [r[0], r[1], r[2], spent(r)]); }
     else if (line) { time = left === null ? 'Tag' : clock(left); text = V.game ? "You're in the next round" : left === null ? 'Waiting for one more player' : `${people(V.line.length)}. Get ready!`; }
     else if (result) {
-      const win = result.win, others = result.list.filter(r => win.includes(r[0]) && r[0] !== mine()).map(r => r[1]), me = win.includes(mine());
+      const win = result.win, others = result.list.filter(r => win.includes(r[0]) && r[0] !== mine()).sort((a, b) => a[0].startsWith('bot') - b[0].startsWith('bot')).map(r => r[1]), me = win.includes(mine());
       time = !result.full ? 'Round over' : me && !others.length ? 'You win!' : `${names([...(me ? ['You'] : []), ...others])} win${me || others.length > 1 ? '' : 's'}!`; text = result.full ? 'Least time as IT wins' : 'Everyone else left'; rows = result.full ? result.list : [];
     }
     const key = [show, time, text, isIt(mine()), !!result, line, rows.map(r => [r[0], r[1], isIt(r[0]), Math.floor(r[3] / 1000)])].join('|'); if (key === drawn) return; drawn = key;
@@ -91,14 +91,15 @@
       if (left > 0 && left <= 3 && left !== beaten && $('menu').hidden) { beaten = left; $('versus').replaceChildren(); U.beat(String(left)); } else if (left > 3) beaten = 0;
       // the people in the round: a ring around each ball, and a red glow around IT
       const it = g && net.spot(g.it); S.halo.setVisible(!!it); S.label.setVisible(!!it); if (!g) return;
-      const me = mine(), chased = playing() && isIt(me);
+      const me = mine(), chased = playing() && isIt(me), big = (id, at) => OB.R * ((id === me ? window.__orb.size : at.size) || 1), mid = see.centerX;
+      const close = new Set(chased ? g.list.map(([id]) => [id, net.spot(id)]).filter(([, q]) => q).sort(([, a], [, b]) => Math.hypot(a.x - mid, a.y - see.centerY) - Math.hypot(b.x - mid, b.y - see.centerY)).slice(0, 7).map(([id]) => id) : []); // with a crowd, arrows only to the nearest ones
       for (const [id] of g.list) {
         const at = net.spot(id); if (!at) continue;
         const red = isIt(id), free = id === safe && performance.now() < safeTo; // free: just tagged someone, so can't be tagged back yet
-        over.lineStyle(red ? 3 : 2, red ? RED : free ? BLUE : YELLOW, red ? .95 : free ? .4 + .5 * Math.sin(now / 60) ** 2 : .75).strokeCircle(at.x, at.y, OB.R + (red ? 6 : 5));
-        if (id !== me && (chased || (red && playing()))) arrow(over, cam, at, red ? RED : YELLOW);
+        over.lineStyle(red ? 3 : 2, red ? RED : free ? BLUE : YELLOW, red ? .95 : free ? .4 + .5 * Math.sin(now / 60) ** 2 : .75).strokeCircle(at.x, at.y, big(id, at) + (red ? 6 : 5));
+        if (id !== me && (close.has(id) || (red && playing()))) arrow(over, cam, at, red ? RED : YELLOW);
       }
-      if (it) { S.halo.setPosition(it.x, it.y).setAlpha(.8 + .2 * Math.sin(now / 130)); S.label.setPosition(it.x, it.y - (g.it === me ? 44 : 62)); }
+      if (it) { S.halo.setPosition(it.x, it.y).setDisplaySize(big(g.it, it) * 7, big(g.it, it) * 7).setAlpha(.8 + .2 * Math.sin(now / 130)); S.label.setPosition(it.x, it.y - (g.it === me ? 22 : 40) - big(g.it, it)); }
     }
   };
 
@@ -122,6 +123,11 @@
     }
     if (before && !playing()) { $('msg').textContent = ''; $('cd').hidden = true; }
     paint();
+  });
+  // a mod who is always IT got someone: they stay IT
+  socket?.on('tagged', (by, id) => {
+    if (net.mode !== 'global' || !row(id)) return; const at = net.spot(id), fx = window.__orb?.scene.fx, me = mine(); if (at && fx) { fx.burst(at.x, at.y, 34, RED, 5); fx.rings.push({ x: at.x, y: at.y, k: .5, life: 1 }); }
+    if (by === me) { say(`You tagged ${row(id)[1]}!`, 'good'); tune([523, 784]); } else if (id === me) { say(`${row(by)?.[1]} tagged you!`, 'it'); tune([330, 220, 165], 'square', .06); }
   });
   socket?.on('tagover', r => {
     if (net.mode !== 'global') return;

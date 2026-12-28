@@ -106,7 +106,7 @@
         else this.textures.addImage(id, img);
       }
       this.face = this.add.image(0, 0, OB.skin.id).setDisplaySize(OB.R * 2, OB.R * 2);
-      this.ball = this.add.container(0, 0, [this.face]).setDepth(7); this.acc = 0;
+      this.ball = this.add.container(0, 0, [this.face]).setDepth(7); this.acc = 0; this.big = 1; // big: the size it is drawn at, which follows orb.size smoothly
     }
     // swap the map: Global uses the hub, Race uses the long track
     setTrack(L) {
@@ -173,7 +173,8 @@
       else { const q = !orb.seat && OB.net.mode !== 'watch' && orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
 
       OB.dress(this.face, (OB.net.skin || OB.skin).id, this.time.now);
-      OB.deform(this.ball, this.face, view.x, view.y, v.x, v.y, fx.squash, orb.angle);
+      OB.deform(this.ball, this.face, view.x, view.y, v.x, v.y, fx.squash, orb.angle, this.big += (orb.size - this.big) * .2);
+      this.ball.setAlpha(OB.net.hidden && OB.net.mode === 'global' ? .35 : 1); // invisible to everyone else
       $('spd').textContent = Math.round(sp * 6); $('en').style.width = orb.energy + '%'; $('dr').style.width = orb.drift + '%';
     }
   }

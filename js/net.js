@@ -7,7 +7,10 @@
   let owner = false, me = null, pinged = 0; // me: this player's saved progress, sent by the server
   const pic = (src, className, alt) => Object.assign(new Image(), { src, className, alt });
   document.documentElement.style.setProperty('--boss', OB.nameColor(true));
-  const nameTag = (name, boss) => Object.assign(document.createElement('b'), { textContent: name, className: boss ? 'person boss' : 'person' }); // white, or the owner's blue
+  document.documentElement.style.setProperty('--co', OB.nameColor('co'));
+  // boss: true for the owner, 'co' for the co-owner (see OB.nameColor)
+  const nameTag = (name, boss) => Object.assign(document.createElement('b'), { textContent: name, className: `person ${OB.roleClass(boss)}`.trim() }); // white, or the owner's blue, or the co-owner's red
+  const gem = boss => boss === 'co' ? pic('img/gun.png', 'gem', 'Co-owner') : pic('img/diamond.png', 'gem', 'Owner');
   let sent; // the controls sent for the current tick
   const silent = { sound() {}, burst() {}, impact() {}, boost() {} };
   const hist = new Map(), seen = new Map(), talks = new Map(), socket = window.io ? io() : null;
@@ -53,7 +56,8 @@
   // the server checks the username first; `then` only runs if it's free
   const hello = (then, fail) => {
     put('name', $('name').value);
-    socket?.emit('hello', { name: $('name').value, token, skin: skin.id, tz: new Date().getTimezoneOffset() }, res => {
+    socket?.emit('hello', { name: $('name').value, token, skin: skin.id, tz: new Date().getTimezoneOffset(), pass: $('pass').value }, res => {
+      $('pass').hidden = !res.locked; if (!res.locked) $('pass').value = '';
       if (res.error) { $('status').textContent = nameError = res.error; return void fail?.(res.error); }
       $('name').value = res.name; put('name', res.name);
       if ($('status').textContent === nameError) $('status').textContent = '';
@@ -178,13 +182,12 @@
         o.x += (x - o.x) * .35; o.y += (y - o.y) * .35; // interpolate between snapshots
         o.label.setPosition(o.x, o.y - 36);
         if (o.label.text !== name) o.label.setText(name);
-        if (boss) { // diamond OWNER badge, then the name, centred together above the ball
-          o.badge ||= scene.add.image(0, 0, 'ownerTag').setDisplaySize(80, 20).setDepth(8);
-          const w = 84 + o.label.width;
-          o.badge.setPosition(o.x - w / 2 + 40, o.y - 36); o.label.x = o.x + w / 2 - o.label.width / 2;
+        if (boss) { // diamond OWNER or gun CO-OWNER badge, then the name, centred together above the ball
+          const wide = boss === 'co' ? 141 : 80, w = wide + 4 + o.label.width;
+          (o.badge ||= scene.add.image(0, 0, 'ownerTag').setDepth(8)).setTexture(boss === 'co' ? 'coTag' : 'ownerTag').setDisplaySize(wide, 20).setPosition(o.x - w / 2 + wide / 2, o.y - 36); o.label.x = o.x + w / 2 - o.label.width / 2;
         }
         o.badge?.setVisible(!!boss);
-        if (o.boss !== !!boss) o.label.setColor(OB.nameColor(o.boss = !!boss));
+        if (o.boss !== boss) o.label.setColor(OB.nameColor(o.boss = boss));
         OB.dress(o.face, s, scene.time.now);
         o.roll = (o.roll ?? angle) + (angle - (o.roll ?? angle)) * .35;
         OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll);
@@ -201,13 +204,14 @@
   const view = v => { for (const id of ['home', 'orbs', 'board', 'trials']) $(id).hidden = id !== v; };
   $('orbsTab').onclick = () => { socket?.emit('who', token); view('orbs'); };
   $('back').onclick = $('boardBack').onclick = () => view('home');
-  OB.ui = { socket, hello, closeAfter, setMode, view, stopRoll, later, beat, snd, pic, nameTag, mapCard: card, msg, line: (...a) => line(...a), forget: () => hist.clear() }; // for the other files
+  OB.ui = { socket, hello, closeAfter, setMode, view, stopRoll, later, beat, snd, pic, gem, nameTag, mapCard: card, msg, line: (...a) => line(...a), forget: () => hist.clear() }; // for the other files
   if (!socket) { $('global').onclick = $('spark').onclick = $('ranks').onclick = () => { $('status').textContent = 'Online play needs the game server. Run it from the source zip (see README).'; }; return; }
 
   // the Online Race button doubles as "Cancel" while matchmaking
   const search = v => { searching = v; $('spark').querySelector('span').textContent = v ? 'Cancel' : 'Online Race'; $('status').textContent = v ? 'Searching for an opponent…' : ''; };
   OB.ui.search = search;
-  $('name').onchange = () => hello();
+  $('name').onchange = () => { $('pass').value = ''; hello(); };
+  $('pass').onchange = () => { if ($('pass').value) hello(() => { $('status').textContent = `Welcome, ${$('name').value}!`; }, () => { $('pass').value = ''; $('pass').focus(); }); };
   socket.on('named', n => { $('name').value = n; put('name', n); });
   $('global').onclick = () => { if (!window.__orb) return; hello(() => { search(false); socket.emit('global'); setMode('global'); OB.resume(); }); };
   $('spark').onclick = () => {
@@ -217,7 +221,7 @@
   };
   const fill = (id, rows) => $(id).replaceChildren(...(rows.length ? rows : [['Nobody yet', '']]).map(([name, value, boss, tier]) => {
     const li = document.createElement('li'), v = document.createElement('span');
-    v.textContent = value; if (boss) li.append(pic('img/diamond.png', 'gem', 'Owner'));
+    v.textContent = value; if (boss) li.append(gem(boss));
     if (tier >= 0 && tier !== false) v.prepend(pic(badges[tier], 'gem', ''));
     li.append(nameTag(name, boss), v); return li;
   }));
@@ -313,7 +317,7 @@
   $('log').addEventListener('touchmove', () => wake(), { passive: true });
   const line = (text, name, boss) => {
     const d = document.createElement('div'), log = $('log'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 30; d.className = name ? 'pop' : 'pop note';
-    if (boss) d.append(pic('img/owner.png', 'owner', 'Owner'));
+    if (boss) d.append(boss === 'co' ? pic('img/coowner.png', 'owner', 'Co-owner') : pic('img/owner.png', 'owner', 'Owner'));
     if (name) d.append(nameTag(name + ': ', boss));
     d.append(text); log.append(d); while (log.children.length > 200) { const h = log.scrollHeight; log.firstChild.remove(); if (!low) log.scrollTop -= h - log.scrollHeight; } // what they are reading stays in place
     if (low) log.scrollTop = log.scrollHeight; // don't jump down while someone is reading older messages
@@ -321,7 +325,7 @@
   };
   socket.on('connect', () => socket.emit('who', token)); // coming back: fetch saved progress
   socket.on('you', v => {
-    me = v; owner = v.owner; $('name').classList.toggle('boss', !!owner);
+    me = v; owner = v.owner; $('name').className = OB.roleClass(owner);
     if (!OB.unlocked(skin, me)) skin = OB.SKINS[0];
     wear(); showRanks();
   });

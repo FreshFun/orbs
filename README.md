@@ -11,3 +11,5 @@ Progress (play time, wins, win and day streaks, hooks, jumps, chat words, the se
 Best time trial times are part of that progress, saved under the map's name. The recorded runs are kept next to it, in ghosts.json or the online database. If you change a race map, give it a new name so the old times don't count for it.
 Hosts that wipe files on every update (such as Render's free plan) need an online database: make a free Redis database at https://console.upstash.com, then set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN in the host's environment settings. Never put those keys in the code. The server log says where progress is being saved. Without the keys, data.json is used.
 Owner role: it belongs to the username FreshFun, and the first browser to pick it keeps it. Optional lock: set the OWNER_KEY environment variable, then type /owner yourpassword in Global chat to get the name.
+
+Co-owner role: it belongs to the username Jacob. Set the JACOB_KEY environment variable to its password; whoever picks that name is then asked for it. Without JACOB_KEY nobody can have the name.

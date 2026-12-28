@@ -23,6 +23,11 @@ const OWNER = process.env.OWNER_KEY ? sha(process.env.OWNER_KEY.trim()) : null;
 // the owner badge belongs to whoever holds this name
 const OWNER_NAME = 'FreshFun';
 const isOwner = prof => !!prof?.holder && prof.name === OWNER_NAME;
+// The co-owner: this name only opens with its password, which is the JACOB_KEY in the server's environment (never in the code).
+// Until that is set, nobody can have the name.
+const CO = process.env.JACOB_KEY ? sha(process.env.JACOB_KEY.trim()) : null, CO_NAME = 'Jacob';
+const role = prof => isOwner(prof) || (!!prof?.co && prof.name === CO_NAME && 'co'); // true = owner, 'co' = co-owner, false = everyone else
+let tries = []; // when wrong passwords were typed: at most 10 a minute, so nobody can guess their way in
 // usernames are unique: capitals, spaces, dashes and look-alike digits don't make a new name
 const fold = n => String(n || '').toLowerCase().replace(/[013457]/g, d => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' })[d]).replace(/[^a-z0-9]/g, '');
 const spare = () => `Orb${crypto.randomInt(10000, 100000)}`;
@@ -30,7 +35,7 @@ global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb', 'chess'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 0; // FINISH overrides every map, for testing
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/tag.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/tag.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'img/coowner.png', 'img/gun.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
@@ -130,7 +135,7 @@ const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
 const dayNow = (tz = 0) => Math.floor((Date.now() - tz * 60000) / 86400000); // tz: minutes behind UTC, so days change at the player's midnight
 const stats = prof => {
-  const me = { owner: isOwner(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, sky: prof?.tt?.Skyline?.[0] < OB.SKY ? 1 : 0, sky10: prof?.tt?.Skyline?.[0] <= OB.SKY_TOP ? 1 : 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
+  const run = map => prof?.tt?.[map]?.[0], me = { owner: role(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, sky: run('Skyline') < OB.SKY ? 1 : 0, sky10: run('Skyline') <= OB.SKY_TOP ? 1 : 0, weave: run('The Weave') < OB.WEAVE ? 1 : 0, tower: run('Tower Climb') < OB.TOWER ? 1 : 0, chess: prof?.chess || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
   me.orbs = OB.SKINS.filter(k => k.need && k.need.stat !== 'orbs' && OB.unlocked(k, me)).length; // earned orbs, for the one that needs a collection
   return me;
 };
@@ -139,7 +144,7 @@ const allowed = (id, me) => { const k = OB.SKINS.find(k => k.id === id); return 
 const openSkins = me => OB.SKINS.filter(k => OB.unlocked(k, me)).map(k => k.id);
 
 const played = t => t >= 3600 ? `${t / 3600 | 0}h ${t % 3600 / 60 | 0}m` : `${t / 60 | 0}m`;
-function claim(id, raw) {
+function claim(id, raw, pass) {
   const prof = db[id] || { r: 1000, w: 0, l: 0 };
   let name = String(raw || '').replace(/[^\w -]/g, '').trim().slice(0, 16);
   if (!fold(name)) name = prof.name || spare();
@@ -150,8 +155,19 @@ function claim(id, raw) {
     // first pick wins; with OWNER_KEY set, only the /owner command can hand it out
     if (k !== mine || OWNER || others.some(x => x.holder)) return taken;
     prof.holder = true;
+  } else if (k === fold(CO_NAME) && !prof.co) {
+    if (!CO) return taken;
+    const ask = error => ({ error, locked: true });
+    if (typeof pass !== 'string' || !pass) return ask(`The name ${CO_NAME} needs a password.`);
+    tries = tries.filter(t => Date.now() - t < 60000); if (tries.length >= 10) return ask('Too many tries. Wait a minute.');
+    if (sha(pass.trim()) !== CO) { tries.push(Date.now()); return ask('Wrong password.'); }
+    for (const x of others) if (x.co || fold(x.name) === k) { // someone had it already, or he is on another device now
+      delete x.co; if (fold(x.name) !== k) continue; x.name = spare();
+      for (const o of players) if (o.prof === x) { o.s.emit('you', stats(x)); o.s.emit('named', x.name); }
+    }
+    prof.co = true;
   } else if (name !== prof.name && others.some(x => fold(x.name) === k)) return taken;
-  prof.name = k === mine ? OWNER_NAME : name;
+  prof.name = k === mine ? OWNER_NAME : k === fold(CO_NAME) ? CO_NAME : name;
   db[id] = prof; save();
   return { prof };
 }
@@ -215,12 +231,17 @@ const mover = g => g.s.turn === 'w' ? g.white : 1 - g.white; // the seat whose t
 const spent = g => g.over ? 0 : Date.now() - g.at;
 const tableView = () => {
   const g = table.game, clock = g && g.clock.map((ms, i) => Math.max(0, ms - (i === mover(g) ? spent(g) : 0)));
-  return { seats: table.seats.map(p => p && { id: p.s.id, name: p.prof.name, owner: isOwner(p.prof) }), game: g && { at: C.write(g.s), white: g.white, clock, last: g.last, over: g.over, again: g.again } };
+  return { seats: table.seats.map(p => p && { id: p.s.id, name: p.prof.name, owner: role(p.prof) }), game: g && { at: C.write(g.s), white: g.white, clock, last: g.last, over: g.over, again: g.again } };
 };
 const showTable = () => io.to('global').emit('chess', tableView());
 const newGame = white => { table.game = { s: C.parse(C.START), white, clock: [CHESS_TIME, CHESS_TIME], at: Date.now(), count: 0, last: null, seen: {}, over: null, again: [false, false] }; };
-// winner: a seat, or null for a draw
-const endGame = (winner, why) => { const g = table.game; g.clock[mover(g)] = Math.max(0, g.clock[mover(g)] - spent(g)); g.over = { winner, why, name: winner === null ? null : table.seats[winner].prof.name }; g.at = Date.now(); };
+// winner: a seat, or null for a draw. A win counts for the Chroma orb by checkmate, or once both have made 5 moves, so nobody can
+// collect wins by having a friend sit down and leave
+const endGame = (winner, why) => {
+  const g = table.game, won = table.seats[winner]?.prof;
+  if (won && won !== table.seats[1 - winner].prof && (why === 'checkmate' || g.count >= 10)) won.chess = (won.chess || 0) + 1;
+  g.clock[mover(g)] = Math.max(0, g.clock[mover(g)] - spent(g)); g.over = { winner, why, name: winner === null ? null : table.seats[winner].prof.name }; g.at = Date.now();
+};
 function sit(p, i) {
   const at = OB.level.chess.seats[i], b = p.orb.body.position;
   if (p.room !== 'global' || p.seat >= 0 || table.seats[i] || tag.game?.list.has(p) || Math.hypot(b.x - at.x, b.y - at.y) > 160) return;
@@ -256,7 +277,7 @@ setInterval(() => {
 // Two or more in line start a countdown. Whoever was IT for the least time when the round ends wins.
 const TAG = { WAIT: 10000, LENGTH: 120000, HEAD: 3000, SAFE: 2000, READY: 600, TOUCH: 50, AWAY: 12000 }; // ms, and how close (between the middles of the balls) counts as a tag
 const tag = { line: [], go: 0, game: null, last: null, called: 0 }; // line: who plays next, go: when the round starts, game: { list: player -> ms spent as IT, it, since, ready, safe, safeTo, end }
-const who = p => [p.s.id, p.prof.name, isOwner(p.prof)];
+const who = p => [p.s.id, p.prof.name, role(p.prof)];
 const itFor = (g, p) => g.list.get(p) + (p === g.it ? Math.max(0, Math.min(Date.now(), g.end) - g.since) : 0);
 const tagView = () => {
   const g = tag.game, now = Date.now();
@@ -355,7 +376,7 @@ function start(a, b) {
     queue.delete(p); if (p.room) p.s.leave(p.room);
     enter(p, race.id);
     const o = p === a ? b : a;
-    p.s.emit('race', { vs: o.prof.name, owner: isOwner(o.prof), rank: rank(o.prof.r), map });
+    p.s.emit('race', { vs: o.prof.name, owner: role(o.prof), rank: rank(o.prof.r), map });
   }
   setTimeout(() => { if (races.has(race.id)) { race.go = Date.now(); io.to(race.id).emit('go'); } }, OB.MAP_ROLL + 3000);
 }
@@ -370,14 +391,14 @@ io.on('connection', s => {
     p.tz = Math.max(-840, Math.min(720, +d.tz || 0));
     const wait = catchUp(); if (wait) await (p.ready = wait);
     if (!players.has(p)) return; // left while we were looking
-    const { prof, error } = claim(sha(d.token), d.name);
+    const { prof, error, locked } = claim(sha(d.token), d.name, d.pass);
     if (prof) {
       const me = stats(prof);
       if (p.prof !== prof) p.open = openSkins(me);
       p.prof = prof; p.id = sha(d.token); prof.skin = p.skin = allowed(d.skin, me);
       s.emit('you', me);
     }
-    if (typeof reply === 'function') reply({ name: prof?.name, error });
+    if (typeof reply === 'function') reply({ name: prof?.name, error, locked });
   });
   // look up saved progress for the menu, without claiming a name
   s.on('who', async token => { if (typeof token !== 'string') return; const wait = catchUp(); if (wait) await wait; p.known = db[sha(token)]; s.emit('you', stats(p.prof || p.known)); });
@@ -411,7 +432,7 @@ io.on('connection', s => {
     if (!isMap(map) || typeof reply !== 'function') return;
     if (p.ready) await p.ready;
     const key = OB.tracks[map].name, all = times(key), place = all.findIndex(([, x]) => x === p.prof) + 1;
-    const row = ([, x]) => [x.name, x.tt[key][0], worn(x, key), isOwner(x), x === p.prof];
+    const row = ([, x]) => [x.name, x.tt[key][0], worn(x, key), role(x), x === p.prof];
     reply({ total: all.length, place, mine: place ? row(all[place - 1]) : null, rows: all.slice(0, 50).map(row) });
   });
   // start a time trial against up to 10 recorded runs
@@ -421,7 +442,7 @@ io.on('connection', s => {
     const runs = await findGhosts(pick.map(([id]) => `${key}:${id}`));
     if (!players.has(p)) return;
     leave(p); p.trial = newRun(d.map, d.id); enter(p, `trial:${s.id}`);
-    reply({ map: d.map, best: p.prof.tt?.[key]?.[0] ?? null, ghosts: pick.map(([, x], i) => ({ name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, owner: isOwner(x), path: runs[i] })) });
+    reply({ map: d.map, best: p.prof.tt?.[key]?.[0] ?? null, ghosts: pick.map(([, x], i) => ({ name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, owner: role(x), path: runs[i] })) });
   });
   // one player's recorded run, to watch. The game stops whatever it was doing (`leave`) once it has the recording
   s.on('watch', async (d, reply) => {
@@ -430,7 +451,7 @@ io.on('connection', s => {
     const key = OB.tracks[d.map].name, all = times(key), i = all.findIndex(([, x]) => x.name === d.name);
     if (i < 0) return reply({ error: 'That time is gone.' });
     const [id, x] = all[i], [path] = await findGhosts([`${key}:${id}`]);
-    reply(path ? { map: d.map, name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, owner: isOwner(x), place: i + 1, total: all.length, path } : { error: 'The recording of that run could not be loaded.' });
+    reply(path ? { map: d.map, name: x.name, time: x.tt[key][0], skin: worn(x, key), me: x === p.prof, owner: role(x), place: i + 1, total: all.length, path } : { error: 'The recording of that run could not be loaded.' });
   });
   s.on('again', id => { if (p.trial) { p.trial = newRun(p.trial.map, id); p.q.length = 0; p.orb.reset(); } });
   s.on('in', m => { if (p.room && m && list(m.k) && list(m.p) && list(m.r) && list(m.a) && p.q.length < 30) p.q.push(m); });
@@ -449,7 +470,7 @@ io.on('connection', s => {
     }
     if (cruel(text)) return s.emit('notice', "You can't say that here.");
     p.prof.words = (p.prof.words || 0) + (text.slice(0, 120).match(/\S*[\p{L}\p{N}]\S*/gu) || []).length; // every word said counts
-    io.to('global').emit('chat', { id: s.id, name: p.prof.name, owner: isOwner(p.prof), text: clean(text.slice(0, 120)) });
+    io.to('global').emit('chat', { id: s.id, name: p.prof.name, owner: role(p.prof), text: clean(text.slice(0, 120)) });
   });
   s.on('typing', on => {
     if (p.room !== 'global' || (on && Date.now() - p.typed < 500)) return;
@@ -458,7 +479,7 @@ io.on('connection', s => {
   s.on('board', async () => {
     if (p.ready) await p.ready;
     const me = p.prof, all = Object.values(db);
-    const top = (has, value, show, rankShown) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x), isOwner(x), rankShown && OB.rankOf(x.r)]);
+    const top = (has, value, show, rankShown) => all.filter(has).sort((a, b) => value(b) - value(a)).slice(0, 10).map(x => [x.name, show(x), role(x), rankShown && OB.rankOf(x.r)]);
     s.emit('board', {
       ranked: top(x => x.w + x.l, x => x.r, x => `${rank(x.r)} ${x.r}`, true),
       time: top(x => x.t, x => x.t, x => played(x.t)),
@@ -532,7 +553,7 @@ setInterval(() => {
       if (p.ev.length) { p.s.to(p.room).emit('fx', p.s.id, p.ev); p.ev = []; } // to() skips the sender
       p.s.volatile.emit('snap', {
         me: { n: p.n, orb: p.orb.save() },
-        others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y, round(o.orb.body.velocity.x), round(o.orb.body.velocity.y), round(o.orb.angle), isOwner(o.prof)])
+        others: [...players].filter(o => o !== p && o.room === p.room).map(o => [o.s.id, Math.round(o.orb.body.position.x), Math.round(o.orb.body.position.y), o.skin, o.prof.name, o.orb.hook?.x, o.orb.hook?.y, round(o.orb.body.velocity.x), round(o.orb.body.velocity.y), round(o.orb.angle), role(o.prof)])
       });
     }
   }

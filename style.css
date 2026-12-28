@@ -43,7 +43,7 @@ input{box-sizing:border-box;width:100%;margin-top:10px;padding:8px;background:va
 body:has(#menu:not([hidden])) #hud{display:none}
 h1{margin:0;font:500 clamp(30px,9vw,64px)/1.15 Orbitron,sans-serif;letter-spacing:.08em;color:#e8f3ff;text-shadow:0 0 28px rgba(80,160,255,.6);white-space:nowrap}
 .tag{margin:10px 0 0;padding-bottom:30px;font:500 12px Orbitron,sans-serif;letter-spacing:.34em;text-transform:uppercase;color:#6f8fbb;background:linear-gradient(90deg,transparent,#6fb4ff,transparent) bottom/150px 1px no-repeat}
-#name{display:block;width:240px;margin:22px auto 0;text-align:center}
+#name,#pass{display:block;width:240px;margin:22px auto 0;text-align:center}#pass{margin-top:10px;border-color:#ff4b4b}#pass[hidden]{display:none}
 #menu nav{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 24px;margin-top:18px}
 #menu .skew{width:184px;height:44px;margin:0;font-size:12px;letter-spacing:.18em;gap:10px}
 #online .skew{height:52px;font-size:14px}
@@ -125,8 +125,8 @@ body.touch #log{max-height:84px;font-size:13px}body.touch .say:not(.dots){max-wi
 #toast img{width:36px;height:36px}
 #menuBtn{position:fixed;top:16px;right:16px;width:auto;margin:0;padding:9px 16px;font:500 13px Orbitron,sans-serif;letter-spacing:.1em;background:rgba(8,14,32,.7);border-color:#3a6cab}#menuBtn:hover{background:#0b2a54}
 body.touch #menuBtn,body:has(#menu:not([hidden])) #menuBtn{display:none} /* phones have their own */
-/* names: white for everyone, Electric Blue for the owner (the color itself is OB.nameColor in js/config.js) */
-.person,#name,#timeList .who,#pack li,#doneList span{color:#fff}.boss,#name.boss,#timeList .who.boss,#pack li.boss,#doneList .boss{color:var(--boss)}
+/* names: white for everyone, Electric Blue for the owner, red for the co-owner (the colors themselves are OB.nameColor in js/config.js) */
+.person,#name,#timeList .who,#pack li,#doneList span{color:#fff}.boss,#name.boss,#timeList .who.boss,#pack li.boss,#doneList .boss{color:var(--boss)}.co,#name.co,#timeList .who.co,#pack li.co,#doneList .co{color:var(--co)}
 .cols .person,#after p .person{font-weight:inherit}
 /* time trials */
 #maps{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:18px 0}#menu #maps button{width:auto;margin:0;padding:0;border:0;background:none;border-radius:0}
@@ -159,7 +159,7 @@ body:has(#tour:not([hidden])) :is(#pad,#menuBtn){display:none!important}
 body.touch #clock b{font-size:26px}body.touch #hint{top:calc(112px + env(safe-area-inset-top,0px));font-size:15px}@media (orientation:landscape){body.touch #hint{top:auto;bottom:14px;padding:8px 14px;max-width:44vw}}
 /* watching a run: the time at the top, the keys and the controls at the bottom */
 #watchTop{position:fixed;top:14px;left:50%;transform:translateX(-50%);max-width:92vw;text-align:center;pointer-events:none;text-shadow:0 2px 8px #0c1020}#watchTop[hidden],#watch[hidden],#watch [hidden]{display:none}
-#watchTop b{display:block;font:500 34px/1.1 Orbitron,sans-serif;font-variant-numeric:tabular-nums}#watchTop span{display:block;color:#c5d6f2}#watchWho.boss{color:var(--boss)}#watchTop #watchSpeed{color:#9fb7da;font-variant-numeric:tabular-nums}
+#watchTop b{display:block;font:500 34px/1.1 Orbitron,sans-serif;font-variant-numeric:tabular-nums}#watchTop span{display:block;color:#c5d6f2}#watchWho.boss{color:var(--boss)}#watchWho.co{color:var(--co)}#watchTop #watchSpeed{color:#9fb7da;font-variant-numeric:tabular-nums}
 #watch{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);box-sizing:border-box;width:min(900px,calc(100vw - 24px));display:grid;grid-template-columns:auto 1fr;gap:10px 16px;padding:12px 14px;background:rgba(8,14,32,.86);border:1px solid #2b5288;border-radius:12px}
 #watch>p,#watch>small,#watchBar{grid-column:1/-1}#watchNote{margin:0;color:#ffe08a}#watch>small{margin-top:-2px;text-align:center;color:#7f9cc4}
 #watchKeys{display:grid;grid-template-columns:repeat(3,46px) 12px 74px;grid-auto-rows:46px;gap:5px}#watchKeys div{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;font-weight:600;line-height:1.15;color:#c5d6f2;background:rgba(150,170,255,.08);border:1px solid #3a4f7c;border-radius:8px}
@@ -174,7 +174,7 @@ body:has(#watch:not([hidden])) :is(#hud,#pad){display:none!important}body:has(#m
 #sit,#tagJoin{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:auto;margin:0;padding:12px 24px;overflow:hidden;font-size:16px;font-weight:600;background:rgba(8,14,32,.85);border-color:#7cc8ff}#sit[hidden],#tagJoin[hidden]{display:none}
 #sit i,#tagJoin i{position:absolute;inset:0;background:#2a62b0;transform:scaleX(0);transform-origin:0 0;transition:transform .15s}#sit span,#tagJoin span{position:relative}:is(#sit,#tagJoin).holding i{transform:none;transition:transform .5s linear} /* as long as HOLD in js/table.js and js/tag.js */
 #chess{--size:min(94vw,560px,calc(100vh - 230px));--size:min(94vw,560px,calc(100dvh - 230px));position:fixed;top:64px;bottom:12px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;justify-content:center;gap:8px;width:var(--size);animation:fade .25s both}#chess[hidden],body:has(#menu:not([hidden])) :is(#chess,#sit){display:none!important}
-.seat{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;border:1px solid transparent;border-radius:9px;background:rgba(9,20,42,.94)}.seat b{overflow:hidden;font-weight:600;white-space:nowrap;text-overflow:ellipsis;color:#fff}.seat b.boss{color:var(--boss)}
+.seat{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;border:1px solid transparent;border-radius:9px;background:rgba(9,20,42,.94)}.seat b{overflow:hidden;font-weight:600;white-space:nowrap;text-overflow:ellipsis;color:#fff}.seat b.boss{color:var(--boss)}.seat b.co{color:var(--co)}
 .seat span{font:500 18px Orbitron,sans-serif;font-variant-numeric:tabular-nums;color:#9fb7da}.seat.turn{border-color:#7cc8ff}.seat.turn span{color:#fff}.seat.low span{color:#ff6b7a}
 #chessWood{position:relative;flex:none;width:var(--size);height:var(--size);overflow:hidden;border-radius:9px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
 #chessBoard{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);width:100%;height:100%;touch-action:none}

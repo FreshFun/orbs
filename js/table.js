@@ -67,7 +67,7 @@
     const me = seat(); if (me < 0) return;
     for (const [id, i] of [['chessThem', 1 - me], ['chessMe', me]]) {
       const [name, clock] = $(id).children, p = S.seats[i], g = S.game;
-      name.textContent = p ? p.name + (i === me ? ' (you)' : '') : 'Empty seat'; name.className = p?.owner ? 'boss' : '';
+      name.textContent = p ? p.name + (i === me ? ' (you)' : '') : 'Empty seat'; name.className = OB.roleClass(p?.owner);
       clock.textContent = g ? time(left(i)) : ''; $(id).className = 'seat' + (g && !g.over && turnOf(g) === i ? ' turn' : '') + (g && !g.over && left(i) < 30000 ? ' low' : '');
     }
   };

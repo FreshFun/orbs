@@ -2,7 +2,6 @@
 OB.FX = class {
   constructor(scene) {
     this.scene = scene; this.g = scene.add.graphics().setDepth(5).setBlendMode('ADD');
-    this.top = scene.add.graphics().setDepth(7.5).setBlendMode('ADD'); // in front of the balls
     this.parts = []; this.rings = []; this.trail = []; this.stars = []; this.gates = [];
     this.punch = 0; this.squash = { a: 0, n: 0 }; this.muted = false; this.shakeOn = true;
   }
@@ -40,7 +39,7 @@ OB.FX = class {
   trailFor(trail, p, sp, color, glow, special) {
     const g = this.g;
     const from = trail.at(-1); trail.push({ x: p.x, y: p.y, s: from ? (from.s || 0) + Math.hypot(p.x - from.x, p.y - from.y) : 0 }); if (trail.length > (special ? 34 : 22)) trail.shift(); // s: how far the ball has come
-    if (special) this.comets(p, sp);
+    if (special) this.sparkle(p, sp);
     if (glow) return this.glowTrail(trail, p, sp, color, glow, special);
     trail.forEach((q, i) => {
       const o = trail[i - 1];
@@ -95,15 +94,8 @@ OB.FX = class {
       }
     }
   }
-  // two comets circling the ball, passing in front of it and behind it, and stars it leaves in the air
-  comets(p, sp) {
-    const t = this.scene.time.now, N = 26;
-    for (const way of [1, -1]) {
-      const lean = way * (t / 2300 + .7), c = Math.cos(lean), s = Math.sin(lean), head = way * t / 330 + (way > 0 ? 0 : 2.2), color = way > 0 ? CYAN : PINK;
-      const at = i => { const a = head - way * i / N * 4.4, x = Math.cos(a) * OB.R * 1.6, y = Math.sin(a) * OB.R * .5; return { x: p.x + x * c - y * s, y: p.y + x * s + y * c, on: Math.sin(a) > 0 ? this.top : this.g }; };
-      for (let i = 0, a = at(0); i < N; i++) { const b = at(i + 1), k = (1 - i / N) ** 1.6; a.on.lineStyle(5 * k, color, .16 * k).lineBetween(a.x, a.y, b.x, b.y).lineStyle(.5 + 1.6 * k, color, .9 * k).lineBetween(a.x, a.y, b.x, b.y); a = b; }
-      const h = at(0); for (let r = 9; r > 2; r--) h.on.fillStyle(color, .055).fillCircle(h.x, h.y, r); h.on.fillStyle(0xffffff, .95).fillCircle(h.x, h.y, 1.8); // many faint circles, so the light has no edge
-    }
+  // stars it leaves in the air
+  sparkle(p, sp) {
     if (!OB.net.still && Math.random() < (sp > 5 ? .75 : .07) * (this.k || 1)) this.star(p.x, p.y, .5);
   }
   star(x, y, speed, vx = 0, vy = 0) {
@@ -128,7 +120,7 @@ OB.FX = class {
     }
   }
   draw(orb, dt) {
-    this.top.clear(); const g = this.g.clear(), p = orb.view || orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
+    const g = this.g.clear(), p = orb.view || orb.body.position, v = orb.body.velocity, sp = Math.hypot(v.x, v.y), k = dt / 16.7;
     this.k = k; const skin = OB.net.skin || OB.skin; this.trailFor(this.trail, p, sp, skin.color, skin.glow, skin.special); this.drawSpecial(OB.net.still ? 0 : k);
     this.parts = this.parts.filter(q => (q.life -= .03 * k) > 0);
     for (const q of this.parts) { q.x += q.vx * k; q.y += q.vy * k; q.vy += .12 * k; g.fillStyle(q.color, q.life).fillCircle(q.x, q.y, 1 + q.life * 2); }

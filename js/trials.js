@@ -33,8 +33,8 @@
     $('quick').hidden = rows.length < 2; $('pickNear').hidden = !mine;
     const list = rows.map((row, i) => [i + 1, row]); if (mine && !rows.some(q => q[4])) list.unshift([board.place, mine]); // too far down for the list
     $('timeList').replaceChildren(...list.map(([place, [name, time, skin, boss, me]]) => {
-      const li = document.createElement('li'), b = document.createElement('button'), s = OB.skinOf(skin), who = el('span', '', boss ? 'who boss' : 'who');
-      if (boss) who.append(U.pic('img/diamond.png', 'gem', 'Owner')); who.append(me ? `${name} (you)` : name);
+      const li = document.createElement('li'), b = document.createElement('button'), s = OB.skinOf(skin), who = el('span', '', `who ${OB.roleClass(boss)}`.trim());
+      if (boss) who.append(U.gem(boss)); who.append(me ? `${name} (you)` : name);
       b.append(el('i', place), U.pic(s.icon || s.img, 'ball', ''), who, el('small', mine && !me ? gap(time - mine[1]) : '', time < mine?.[1] ? 'ahead' : ''), el('b', fmt(time)));
       b.setAttribute('aria-pressed', picked.has(name)); b.className = me ? 'pick me' : 'pick'; b.onclick = () => toggle(name);
       const see = el('button', '▶\uFE0E', 'see'); see.append(el('span', ' Watch')); see.setAttribute('aria-label', `Watch ${name}'s run`); see.onclick = () => { $('trialNote').textContent = ''; net.watch.open(map, name, error => { $('trialNote').textContent = error; }); };
@@ -122,7 +122,7 @@
       run.frames = (run.frames || 0) + 1;
       if (run.ghosts.length && run.frames % 8 === 1) { // who is where, from first to last
         const all = [...run.ghosts, { x: run.end !== null ? 1e9 - run.end : me, you: true }].sort((a, b) => b.x - a.x);
-        $('pack').replaceChildren(...all.map(g => el('li', g.you ? 'You' : g.me ? 'Your best' : g.name, g.you ? 'me' : g.owner ? 'boss' : '')));
+        $('pack').replaceChildren(...all.map(g => el('li', g.you ? 'You' : g.me ? 'Your best' : g.name, g.you ? 'me' : OB.roleClass(g.owner))));
       }
     },
     // any other mode started: put everything away
@@ -142,7 +142,7 @@
     $('doneTime').textContent = fmt(d.time);
     $('doneNote').textContent = [d.old !== null && `${gap(d.time - d.old)} against your best`, d.place && `${d.best ? 'You are' : 'Your best is'} ${nth(d.place)} of ${d.total} on ${OB.tracks[net.map].name}`].filter(Boolean).join('\n');
     const all = [...run.ghosts, { you: true, time: d.time }].sort((a, b) => a.time - b.time || (a.you ? -1 : 1));
-    $('doneList').replaceChildren(...(run.ghosts.length ? all : []).map((g, i) => { const li = el('li', '', g.you ? 'me' : ''); li.append(el('i', i + 1), el('span', g.you ? 'You' : g.me ? d.best ? 'Your old best' : 'Your best' : g.name, g.owner ? 'boss' : ''), el('small', g.you ? '' : gap(g.time - d.time)), el('b', fmt(g.time))); return li; }));
+    $('doneList').replaceChildren(...(run.ghosts.length ? all : []).map((g, i) => { const li = el('li', '', g.you ? 'me' : ''); li.append(el('i', i + 1), el('span', g.you ? 'You' : g.me ? d.best ? 'Your old best' : 'Your best' : g.name, OB.roleClass(g.owner)), el('small', g.you ? '' : gap(g.time - d.time)), el('b', fmt(g.time))); return li; }));
     $('doneKey').textContent = document.body.classList.contains('touch') ? '' : `Press ${OB.keyName(OB.keys.KeyR)} to try again. It also restarts in the middle of a run.`;
     $('done').hidden = false;
     (d.best ? [523, 659, 784, 1047] : [392, 523]).forEach((f, i) => U.later(() => U.snd(f, .35, 'triangle', .1), i * 110));

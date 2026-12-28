@@ -106,7 +106,7 @@
     show(on) {
       $('watch').hidden = $('watchTop').hidden = !on; net.skin = on ? OB.skinOf(run.skin) : null; net.still = false; net.low = 0;
       if (!on) { run = null; playing = false; return; }
-      $('watchWho').textContent = `${run.me ? 'Your run' : run.name}  •  ${nth(run.place)} of ${run.total} on ${OB.tracks[run.map].name}`; $('watchWho').className = run.owner ? 'boss' : '';
+      $('watchWho').textContent = `${run.me ? 'Your run' : run.name}  •  ${nth(run.place)} of ${run.total} on ${OB.tracks[run.map].name}`; $('watchWho').className = OB.roleClass(run.owner);
       $('watchAt').max = run.end; $('watchNote').hidden = !run.old;
       $('watchNote').textContent = 'This run is from before the game saved keys, so only hooks, boosts and drifts are shown. The next best time by this player will show every key.';
       for (const s of SHOWN) s.box.classList.toggle('lost', run.old && !['Down', 'Boost', 'Hook'].includes(s.name)); // not known

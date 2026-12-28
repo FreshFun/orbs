@@ -71,7 +71,7 @@
   socket?.on('you', v => { heard = true; if (v.t || v.w || v.hooks || v.jumps || v.owner) done(); });
   const waiting = setInterval(() => {
     if (known) return clearInterval(waiting);
-    if (heard && window.__orb && net.mode === 'practice' && !$('home').hidden && document.activeElement !== $('name')) { clearInterval(waiting); start(); }
+    if (heard && window.__orb && net.mode === 'practice' && !$('home').hidden && document.activeElement?.tagName !== 'INPUT') { clearInterval(waiting); start(); }
   }, 300);
   // and if they go straight for a game mode, the tutorial comes first
   addEventListener('click', e => { if (!known && heard && window.__orb && net.mode === 'practice' && e.target.closest?.('#online')) { e.stopImmediatePropagation(); clearInterval(waiting); start(); } }, true);

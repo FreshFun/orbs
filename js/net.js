@@ -18,12 +18,13 @@
   put('token', token); $('name').value = get('name') || '';
   const wear = () => {
     OB.skin = skin;
-    $('orbList').replaceChildren(...OB.SKINS.map(s => {
+    $('orbList').replaceChildren(...OB.SKINS.filter(s => !s.only || OB.unlocked(s, me)).map(s => {
       const b = document.createElement('button'), img = new Image(), label = document.createElement('small'), open = OB.unlocked(s, me);
       const link = !open && s.need?.link; // unlocked by opening a link, so it stays clickable
-      b.className = (open ? 'orb' : 'orb locked') + (s.special ? ' special' : ''); b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
+      b.className = (open ? 'orb' : 'orb locked') + (s.special ? ' special' : '') + (s.special === 'royal' ? ' royal' : ''); b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
       img.src = s.icon || s.img; img.alt = ''; if (s.glow) { img.className = 'glow'; img.style.setProperty('--glow', '#' + s.color.toString(16).padStart(6, '0') + Math.round(s.glow * 255).toString(16).padStart(2, '0')); } label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
-      b.append(img, s.name, label);
+      let face = img; if (s.top) { img.src = s.img; face = document.createElement('span'); face.className = 'duo'; face.append(img, pic(s.top, '', '')); } // the back turns, the front stays upright
+      b.append(face, s.name, label);
       if (!open && s.need?.n > 1) { // how far along they are
         const { stat, n, from = 0, per = 1, unit } = s.need, v = Math.max(from, me?.[stat] || 0), bar = document.createElement('div'), fill = document.createElement('i'), count = document.createElement('small');
         bar.className = 'bar'; fill.style.width = (v - from) / (n - from) * 100 + '%'; bar.append(fill);
@@ -194,7 +195,7 @@
         OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll, o.size);
         scene.fx.trailFor(o.trail, o, Math.hypot(vx, vy), OB.skinOf(s).color, OB.skinOf(s).glow, OB.skinOf(s).special, o.size); o.skin = s;
         o.squash.n *= Math.pow(.82, scene.fx.k);
-        if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
+        if (scene.fx.beam(o, o, hx ? { x: hx, y: hy } : null, OB.skinOf(s), o.size)) {} else if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }
       for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); o.ball.destroy(); o.badge?.destroy(); seen.delete(id); }
       this.tag?.draw(scene);

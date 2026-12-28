@@ -32,7 +32,7 @@
     part('modDo', [t, V.me, V.round, really], () => mine ? [
       row('Powers', flip('Invisible', V.me.hidden, 'hide'), flip('Always IT', V.me.always, 'always'), ...(t.tag && !t.it ? [button('Make me IT', () => ask({ do: 'it', id }))] : [])),
       sizes, row('Your rank', ...OB.RANKS.map((k, i) => { const b = button('', () => ask({ do: 'rank', rank: i }), { className: `modRank${V.me.rank === i ? ' on' : ''}`, title: k.name }); b.append(badge(i), make('small', { textContent: k.name })); return b; })),
-      ...(t.orbs.length < OB.SKINS.length ? [orbs()] : [])
+      ...(OB.SKINS.some(s => s.need && !t.orbs.includes(s.id)) ? [orbs()] : [])
     ] : [
       row(t.name, button('Teleport to them', () => ask({ do: 'tp', id }), { disabled: !t.here, title: t.here ? '' : 'They are not in Global' }), button(t.it ? "They're IT" : 'Make them IT', () => ask({ do: 'it', id }), { disabled: !t.tag || t.it, title: t.tag ? '' : 'They are not in a round of tag' }),
         ...(t.safe ? [] : [button(really ? 'Click again to ban' : 'Ban', () => { if (Date.now() < sure) { sure = 0; picked = null; ask({ do: 'ban', id }); } else { sure = Date.now() + 4000; paint(); setTimeout(() => { if (open()) paint(); }, 4050); } }, { className: 'danger' })])),

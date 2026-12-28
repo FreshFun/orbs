@@ -36,7 +36,7 @@ global.window = global; global.Phaser = { Physics: { Matter: { Matter } } };
 ['config', 'level', 'orb', 'chess', 'bots'].forEach(f => require(`./js/${f}.js`));
 
 const PORT = process.env.PORT || 3000, FINISH = +process.env.FINISH || 0; // FINISH overrides every map, for testing
-const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/tag.js', 'js/mod.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'img/coowner.png', 'img/gun.png', 'audio/global.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon].filter(Boolean))];
+const PUBLIC = ['index.html', 'style.css', 'js/config.js', 'js/level.js', 'js/orb.js', 'js/fx.js', 'js/music.js', 'js/net.js', 'js/trials.js', 'js/watch.js', 'js/tutorial.js', 'js/chess.js', 'js/table.js', 'js/tag.js', 'js/mod.js', 'js/main.js', 'js/ui.js', 'img/emblem.webp', 'img/owner.png', 'img/diamond.png', 'img/coowner.png', 'img/gun.png', 'audio/global.mp3', 'audio/pistol.mp3', ...OB.SKINS.flatMap(s => [s.img, s.icon, s.top].filter(Boolean))];
 const server = http.createServer((q, res) => {
   const f = q.url.split('?')[0].slice(1) || 'index.html';
   if (!PUBLIC.includes(f)) { res.writeHead(404); return res.end(); }
@@ -350,7 +350,7 @@ const bots = new Set(), nobody = { emit() {} };
 let walls = null; // the map they all share
 function callBots() {
   walls ||= OB.liteSolids(OB.level);
-  const used = new Set(Object.values(db).map(x => fold(x.name))), names = OB.BOT_NAMES.filter(n => !used.has(fold(n))).sort(() => Math.random() - .5), looks = OB.SKINS.map(k => k.id).sort(() => Math.random() - .5);
+  const used = new Set(Object.values(db).map(x => fold(x.name))), names = OB.BOT_NAMES.filter(n => !used.has(fold(n))).sort(() => Math.random() - .5), looks = OB.SKINS.filter(k => !k.only).map(k => k.id).sort(() => Math.random() - .5);
   for (let i = 0; i < 20; i++) {
     const b = { bot: true, s: { id: `bot${i}`, emit() {}, join() {}, leave() {}, to: () => nobody }, prof: { name: names[i] || spare(), r: 1000 }, skin: looks[i % looks.length], room: 'global', orb: OB.liteOrb(OB.level, walls), seat: -1, size: 1, trail: [], ev: [], active: 0, coming: false };
     b.fx = recorder(b); b.orb.reset({ x: OB.level.spawn.x + (i - 9.5) * 70, y: OB.level.spawn.y - 120 * Math.random() }); b.mind = new OB.Brain(b.orb); bots.add(b);
@@ -411,7 +411,7 @@ const MOD = {
     const before = openSkins(stats(p.prof)); p.prof.r = OB.RANKS[d.rank].from || 1000; p.prof.peak = Math.max(p.prof.peak || 0, p.prof.r); save(); tell(p.prof, before); return `You are ${rank(p.prof.r)} now.`;
   },
   orb(p, d) {
-    const t = find(d), k = OB.SKINS.find(k => k.id === d.orb && !k.admin); if (!t) return GONE; if (!k || t.bot) return '';
+    const t = find(d), k = OB.SKINS.find(k => k.id === d.orb && !k.admin && !k.only); if (!t) return GONE; if (!k || t.bot) return '';
     const prof = t.prof || t.known, before = openSkins(stats(prof)); if (before.includes(k.id)) return `${prof.name} already has ${k.name}.`;
     (prof.got ||= []).push(k.id); save(); tell(prof, before); return `${prof.name} has ${k.name} now.`;
   },

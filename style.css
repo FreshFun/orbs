@@ -265,3 +265,10 @@ body.touch #tagBox{right:auto;left:8px;top:calc(114px + env(safe-area-inset-top,
 #modNote{min-height:18px;margin:10px 0 0;color:#ffe08a}
 body:not(.touch):has(#mods:not([hidden])) #tagBox{right:362px}
 body.touch #modBtn{top:calc(8px + env(safe-area-inset-top,0px));right:auto;left:154px;padding:12px 10px;font-size:12px}body.touch #mods{top:calc(60px + env(safe-area-inset-top,0px));right:8px;width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 76px);max-height:calc(100dvh - 76px);z-index:2}
+
+/* the co-owner's orb on the Orbs screen */
+.duo{position:relative;display:block;width:88px;height:88px;margin:0 auto 12px}.duo img{position:absolute;inset:0;margin:0}.duo img+img{transform:scale(1.04);filter:drop-shadow(0 0 5px #3fe8ff)}
+#menu .orb.special.royal{box-shadow:0 0 30px rgba(47,155,255,.7)}.orb.special.royal::before{background:conic-gradient(#d8fbff,#1f5dff 14%,#0a22ff 34%,#3fe8ff 50%,#0a22ff 66%,#1f5dff 86%,#d8fbff);animation-duration:2.6s}
+.orb.special.royal::after{background:radial-gradient(circle at 50% 26%,rgba(47,155,255,.55),transparent 66%),#071232}.orb.special.royal .duo{animation:float 3.2s ease-in-out infinite}
+.orb.special.royal .duo img.glow{box-shadow:0 0 16px #3fe8ff,0 0 44px #1f5dff;animation:turn 9s linear infinite}
+@media (prefers-reduced-motion:reduce){.orb.special.royal .duo,.orb.special.royal .duo img.glow{animation:none}}

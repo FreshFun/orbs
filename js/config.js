@@ -11,7 +11,8 @@ window.OB = {
 // color is used for the speed trail; 'rainbow' cycles through every color in time with the RGB orb (30 frames x 80 ms).
 // glow puts a soft light of that color behind the orb and makes its trail glow: 1 is full strength, less is softer.
 // special adds the big effects in js/fx.js: a twisting trail with stars, and a portal on each boost.
-// Locks: `admin: true` is for the owner only. `need` unlocks the skin once the player's saved stat reaches n:
+// special 'royal' is the co-owner's: lightning, crowns and its own hook. top: a second picture that stays upright while the ball rolls behind it.
+// Locks: `admin: true` is for the owner only. `only: 'co'` is for that role and nobody else, not even the owner; others don't see it on their Orbs screen. `need` unlocks the skin once the player's saved stat reaches n:
 // t = seconds played, w = races won, hooks = times hooked onto a wall, jumps = times jumped, peak = highest rating ever reached,
 // words = words said in Global chat, discord = 1 once they've opened the Discord invite (`link`) from the Orbs screen,
 // days = days played in a row, streak = races won in a row, secret = 1 once they've been to the secret spot (OB.level.secret),
@@ -42,10 +43,11 @@ OB.SKINS = [
   { id: 'disc', name: 'Disc', img: 'img/disc.png', color: 0x1fc4ec, need: { stat: 'weave', n: 1, text: `Finish The Weave in under ${OB.WEAVE} seconds in Time trials` } },
   { id: 'goldstar', name: 'Gold Star', img: 'img/goldstar.png', color: 0xffc21f, need: { stat: 'tower', n: 1, text: `Finish Tower Climb in under ${OB.TOWER} seconds in Time trials` } },
   { id: 'chroma', name: 'Chroma', img: 'img/chroma.webp', icon: 'img/chroma-icon.webp', frames: 30, ms: 50, color: 'rainbow', need: { stat: 'chess', n: 3, unit: ' wins', text: 'Win 3 games of chess in Global' } },
-  { id: 'dimensional', name: 'Dimensional', img: 'img/dimensional.webp', icon: 'img/dimensional-icon.webp', frames: 96, ms: 33, color: 0xa45cff, glow: 1, special: true, need: { stat: 'sky10', n: 1, text: `Finish Skyline in ${OB.SKY_TOP} seconds or less in Time trials` } }
+  { id: 'dimensional', name: 'Dimensional', img: 'img/dimensional.webp', icon: 'img/dimensional-icon.webp', frames: 96, ms: 33, color: 0xa45cff, glow: 1, special: true, need: { stat: 'sky10', n: 1, text: `Finish Skyline in ${OB.SKY_TOP} seconds or less in Time trials` } },
+  { id: 'coorb', name: 'Co-Owner', img: 'img/coorb.webp', top: 'img/coorb-top.webp', icon: 'img/coorb-icon.webp', color: 0x2f9bff, glow: 1, special: 'royal', only: 'co' }
 ];
 // used by the server to decide, and by the menu to show it
-OB.unlocked = (skin, me) => !!me?.owner || (!skin.admin && !!me?.got?.includes(skin.id)) || (!skin.admin && (!skin.need || (me?.[skin.need.stat] || 0) >= skin.need.n));
+OB.unlocked = (skin, me) => skin.only ? me?.owner === skin.only : !!me?.owner || (!skin.admin && !!me?.got?.includes(skin.id)) || (!skin.admin && (!skin.need || (me?.[skin.need.stat] || 0) >= skin.need.n));
 // Ranks, lowest first. Everyone starts at 1000 rating; `from` is the rating a rank starts at.
 OB.RANKS = [
   { name: 'Bronze', from: 0 }, { name: 'Silver', from: 1150 }, { name: 'Gold', from: 1300 }, { name: 'Platinum', from: 1450 },

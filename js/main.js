@@ -168,9 +168,10 @@
         }
       }
 
-      const r = this.rope.clear(), h = orb.hook;
-      if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }
-      else { const q = !orb.seat && OB.net.mode !== 'watch' && orb.cast(input.aim); if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
+      const r = this.rope.clear(), h = orb.hook, worn = OB.net.skin || OB.skin;
+      if (fx.beam(fx.mine ||= {}, view, h, worn)) {} // the co-owner's own hook
+      else if (h) { const t = Math.min(1, h.t / 5); r.lineStyle(5, 0x6fe7ff, .2).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).lineStyle(1.5, 0xffffff, .9).lineBetween(view.x, view.y, view.x + (h.x - view.x) * t, view.y + (h.y - view.y) * t).fillStyle(0xffffff).fillCircle(h.x, h.y, 4); }
+      else { const q = !orb.seat && OB.net.mode !== 'watch' && orb.cast(input.aim); if (q && worn.special === 'royal') fx.target(r, q); else if (q) r.lineStyle(1.5, 0x6fe7ff, .8).strokeCircle(q.x, q.y, 7); }
 
       OB.dress(this.face, (OB.net.skin || OB.skin).id, this.time.now);
       OB.deform(this.ball, this.face, view.x, view.y, v.x, v.y, fx.squash, orb.angle, this.big += (orb.size - this.big) * .2);
@@ -180,7 +181,7 @@
   }
   let art = [];
   const load = s => new Promise(done => { const i = new Image(); i.onload = () => done([s.id, i]); i.onerror = () => done(null); i.src = s.img; });
-  Promise.all([...OB.SKINS, { id: 'ownerTag', img: 'img/owner.png' }, { id: 'coTag', img: 'img/coowner.png' }, ...OB.pieceArt].map(load)).then(list => {
+  Promise.all([...OB.SKINS, ...OB.SKINS.filter(s => s.top).map(s => ({ id: s.id + '-top', img: s.top })), { id: 'ownerTag', img: 'img/owner.png' }, { id: 'coTag', img: 'img/coowner.png' }, ...OB.pieceArt].map(load)).then(list => {
     art = list.filter(Boolean);
     new Phaser.Game({ type: Phaser.AUTO, parent: 'game', backgroundColor: '#0c1020', scene: Lab, render: { mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
       scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },

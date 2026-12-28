@@ -85,7 +85,7 @@
     }
     if (sp && during(g.drifts, 2, now) >= 0 && Math.random() < .5 * fx.k) fx.burst(x, y + OB.R, 1, 0xffb36b, 3);
     const h = during(g.hooks, 4, now);
-    if (h >= 0) { const t = Math.min(1, (now - g.hooks[h] + 1) / 5), hx = g.hooks[h + 1], hy = g.hooks[h + 2], tx = x + (hx - x) * t, ty = y + (hy - y) * t; ropes.lineStyle(5, 0x6fe7ff, .2).lineBetween(x, y, tx, ty).lineStyle(1.5, 0xffffff, .9).lineBetween(x, y, tx, ty).fillStyle(0xffffff).fillCircle(hx, hy, 4); }
+    if (fx.beam(g, { x, y }, h >= 0 ? { x: g.hooks[h + 1], y: g.hooks[h + 2] } : null, s)) {} else if (h >= 0) { const t = Math.min(1, (now - g.hooks[h] + 1) / 5), hx = g.hooks[h + 1], hy = g.hooks[h + 2], tx = x + (hx - x) * t, ty = y + (hy - y) * t; ropes.lineStyle(5, 0x6fe7ff, .2).lineBetween(x, y, tx, ty).lineStyle(1.5, 0xffffff, .9).lineBetween(x, y, tx, ty).fillStyle(0xffffff).fillCircle(hx, hy, 4); }
   };
 
   net.trial = {

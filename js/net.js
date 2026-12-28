@@ -18,7 +18,7 @@
     $('orbList').replaceChildren(...OB.SKINS.map(s => {
       const b = document.createElement('button'), img = new Image(), label = document.createElement('small'), open = OB.unlocked(s, me);
       const link = !open && s.need?.link; // unlocked by opening a link, so it stays clickable
-      b.className = open ? 'orb' : 'orb locked'; b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
+      b.className = (open ? 'orb' : 'orb locked') + (s.special ? ' special' : ''); b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
       img.src = s.icon || s.img; img.alt = ''; if (s.glow) { img.className = 'glow'; img.style.setProperty('--glow', '#' + s.color.toString(16).padStart(6, '0') + Math.round(s.glow * 255).toString(16).padStart(2, '0')); } label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
       b.append(img, s.name, label);
       if (!open && s.need?.n > 1) { // how far along they are
@@ -188,7 +188,7 @@
         OB.dress(o.face, s, scene.time.now);
         o.roll = (o.roll ?? angle) + (angle - (o.roll ?? angle)) * .35;
         OB.deform(o.ball, o.face, o.x, o.y, vx, vy, o.squash, o.roll);
-        scene.fx.trailFor(o.trail, o, Math.hypot(vx, vy), OB.skinOf(s).color, OB.skinOf(s).glow);
+        scene.fx.trailFor(o.trail, o, Math.hypot(vx, vy), OB.skinOf(s).color, OB.skinOf(s).glow, OB.skinOf(s).special); o.skin = s;
         o.squash.n *= Math.pow(.82, scene.fx.k);
         if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }

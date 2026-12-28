@@ -243,3 +243,11 @@ body.touch #tagBox{right:auto;left:8px;top:calc(114px + env(safe-area-inset-top,
 /* long pages scroll, so keep the bottom corner text from sitting on top of them */
 #menu:has(:is(#opts,#board,#trials):not([hidden])) :is(.ver,.corners b:nth-child(n+3)){display:none}
 @media (max-width:900px){#menu:has(#home[hidden]) :is(.ver,.corners b:nth-child(n+3)){display:none}}
+/* the card of the hardest orb: a ring of light turning behind it shows as a moving border, and a soft glow around the picture */
+@keyframes turn{to{transform:rotate(1turn)}}@keyframes float{50%{transform:translateY(-4px) scale(1.05)}}
+#menu .orb.special{position:relative;overflow:hidden;isolation:isolate;border:0;padding:19px 13px;box-shadow:0 0 24px rgba(160,77,255,.45)}
+.orb.special::before{content:"";position:absolute;z-index:-2;left:50%;top:50%;width:400px;height:400px;margin:-200px;background:conic-gradient(#5fd4ff,#3b2bff 20%,#a04dff 38%,#ff7df2 50%,#a04dff 62%,#3b2bff 80%,#5fd4ff);animation:turn 5s linear infinite}
+.orb.special::after{content:"";position:absolute;z-index:-1;inset:2px;border-radius:7px;background:radial-gradient(circle at 50% 26%,rgba(150,70,255,.42),transparent 62%),#0d1636}
+#menu .orb.special[aria-pressed=true]{box-shadow:0 0 34px rgba(190,120,255,.85)}#menu .orb.special.locked{box-shadow:0 0 16px rgba(160,77,255,.3)}
+.orb.special img.glow{box-shadow:0 0 14px #5fd4ff,0 0 34px #a04dff;animation:float 3.2s ease-in-out infinite}.orb.special.locked img{filter:brightness(.75)}
+@media (prefers-reduced-motion:reduce){.orb.special::before,.orb.special img.glow{animation:none}}

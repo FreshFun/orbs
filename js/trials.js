@@ -78,7 +78,7 @@
   const during = (list, size, step) => { for (let i = 0; i < list.length; i += size) if (step >= list[i] && step < list[i + size - 1]) return i; return -1; };
   // everything a real player's ball shows: trail, drift sparks, boosts, hard landings and the hook
   const real = (g, scene, x, y, sp, now) => {
-    const fx = scene.fx, s = OB.skinOf(g.skin); fx.trailFor(g.trail, { x, y }, sp, s.color, s.glow); g.squash.n *= Math.pow(.82, fx.k);
+    const fx = scene.fx, s = OB.skinOf(g.skin); fx.trailFor(g.trail, { x, y }, sp, s.color, s.glow, s.special); g.squash.n *= Math.pow(.82, fx.k);
     while (g.events[g.next]?.[0] <= now) {
       const [step, boost, ex, ey, a, b, speed] = g.events[g.next++];
       if (now - step < 12) boost ? fx.boost({ x: ex, y: ey }, a, b, g) : fx.impact(ex, ey, a, b, speed, g); // giving it a ball keeps sound and shaking off

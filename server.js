@@ -136,7 +136,7 @@ const rank = r => OB.RANKS[OB.rankOf(r)].name;
 // what a player has done so far; decides which orbs are unlocked
 const dayNow = (tz = 0) => Math.floor((Date.now() - tz * 60000) / 86400000); // tz: minutes behind UTC, so days change at the player's midnight
 const stats = prof => {
-  const run = map => prof?.tt?.[map]?.[0], me = { owner: role(prof), mod: isMod(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, sky: run('Skyline') < OB.SKY ? 1 : 0, sky10: run('Skyline') <= OB.SKY_TOP ? 1 : 0, weave: run('The Weave') < OB.WEAVE ? 1 : 0, tower: run('Tower Climb') < OB.TOWER ? 1 : 0, chess: prof?.chess || 0, got: prof?.got || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
+  const run = map => prof?.tt?.[map]?.[0], me = { owner: role(prof), mod: isMod(prof), t: prof?.t || 0, w: prof?.w || 0, hooks: prof?.hooks || 0, jumps: prof?.jumps || 0, words: prof?.words || 0, discord: prof?.discord || 0, streak: prof?.streak || 0, days: dayNow() - (prof?.day || 0) > 2 ? 0 : prof?.days || 0, secret: prof?.secret || 0, air: prof?.air || 0, sky: run('Skyline') < OB.SKY ? 1 : 0, sky10: run('Skyline') <= OB.SKY_TOP ? 1 : 0, weave: run('The Weave') < OB.WEAVE ? 1 : 0, tower: run('Tower Climb') < OB.TOWER ? 1 : 0, chess: prof?.chess || 0, got: prof?.got || [], lost: prof?.lost || [], r: prof?.r ?? 1000, peak: Math.max(prof?.peak || 0, prof?.r ?? 1000) };
   me.orbs = OB.SKINS.filter(k => k.need && k.need.stat !== 'orbs' && OB.unlocked(k, me)).length; // earned orbs, for the one that needs a collection
   return me;
 };
@@ -406,14 +406,18 @@ const MOD = {
     const t = find(d); if (!t) return GONE; if (!SIZES.includes(d.size)) return '';
     t.size = d.size; if (t.room === 'global') t.orb.resize(d.size); return `${t === p ? 'You are' : `${nameOf(t)} is`} ${d.size === 1 ? 'normal size' : `${d.size}x size`} now.`;
   },
-  rank(p, d) {
-    if (!OB.RANKS[d.rank] || !Number.isInteger(d.rank)) return '';
-    const before = openSkins(stats(p.prof)); p.prof.r = OB.RANKS[d.rank].from || 1000; p.prof.peak = Math.max(p.prof.peak || 0, p.prof.r); save(); tell(p.prof, before); return `You are ${rank(p.prof.r)} now.`;
-  },
   orb(p, d) {
     const t = find(d), k = OB.SKINS.find(k => k.id === d.orb && !k.admin && !k.only); if (!t) return GONE; if (!k || t.bot) return '';
     const prof = t.prof || t.known, before = openSkins(stats(prof)); if (before.includes(k.id)) return `${prof.name} already has ${k.name}.`;
-    (prof.got ||= []).push(k.id); save(); tell(prof, before); return `${prof.name} has ${k.name} now.`;
+    if (prof.lost) prof.lost = prof.lost.filter(id => id !== k.id); (prof.got ||= []).push(k.id); save(); tell(prof, before); return `${prof.name} has ${k.name} now.`;
+  },
+  // take an orb away. It stays locked, even if they earned it, until a mod gives it back. Mods always have every orb
+  take(p, d) {
+    const t = find(d), k = OB.SKINS.find(k => k.id === d.orb && k.need); if (!t) return GONE; if (!k || t.bot) return '';
+    const prof = t.prof || t.known; if (role(prof)) return `${prof.name} always has every orb.`; if (!openSkins(stats(prof)).includes(k.id)) return `${prof.name} doesn't have ${k.name}.`;
+    prof.got = (prof.got || []).filter(id => id !== k.id); (prof.lost ||= []).push(k.id); if (prof.skin === k.id) prof.skin = DEFAULT; save(); tell(prof);
+    for (const o of players) if ((o.prof || o.known) === prof) { if (o.skin === k.id) o.skin = DEFAULT; o.s.emit('took', k.id); }
+    return `You took ${k.name} from ${prof.name}.`;
   },
   // stay IT, in this round of tag and every one after it
   always(p, d) {
@@ -436,7 +440,7 @@ const MOD = {
   unban(p, d) { const x = Object.values(db).find(x => x.ban && x.name === d.name); if (!x) return ''; delete x.ban; save(); return `${x.name} can play again.`; }
 };
 const modView = p => ({
-  me: { id: p.s.id, hidden: p.hidden, always: tag.always === p, rank: OB.rankOf(p.prof.r) }, round: !!tag.game,
+  me: { id: p.s.id, hidden: p.hidden, always: tag.always === p }, round: !!tag.game,
   people: everyone().filter(o => nameOf(o)).map(o => { const prof = o.prof || o.known; return { id: o.s.id, name: prof.name, role: role(prof), at: o.bot ? 'Bot' : doing(o), here: o.room === 'global', tag: !!tag.game?.list.has(o), it: tag.game?.it === o, size: o.size, bot: !!o.bot, orbs: o.bot ? [] : openSkins(stats(prof)), safe: !!o.bot || isOwner(prof) || prof === p.prof || (isMod(prof) && !isOwner(p.prof)) }; }),
   banned: Object.values(db).filter(x => x.ban).map(x => ({ name: x.name, by: x.ban.by }))
 });

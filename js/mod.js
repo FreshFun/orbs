@@ -1,9 +1,9 @@
 // The mod menu in Global, for the owner and the admin names. This file only shows the buttons: the server checks who is
 // asking and does the work (see "The mod menu" in server.js).
 (() => {
-  const $ = id => document.getElementById(id), net = OB.net, U = OB.ui, { socket, nameTag, badge } = U;
+  const $ = id => document.getElementById(id), net = OB.net, U = OB.ui, { socket, nameTag } = U;
   if (!socket) return;
-  let allowed = false, V = null, picked = null, timer = 0, sure = 0, drawn = {}; // V: the last answer, picked: id of the chosen player (null = you), sure: until when a second click on Ban counts
+  let allowed = false, V = null, picked = null, timer = 0, sure = 0, swapped = 0, drawn = {}; // V: the last answer, picked: id of the chosen player (null = you), sure: until when a second click on Ban counts, swapped: when an orb was last given or taken
   const open = () => !$('mods').hidden, make = (tag, o = {}, ...kids) => { const e = Object.assign(document.createElement(tag), o); e.append(...kids); return e; };
   const button = (text, act, o = {}) => make('button', { onclick: e => { e.currentTarget.blur(); act(); }, ...o }, text); // blur: so Space jumps instead of clicking again
   const ask = d => socket.emit('mod', d, r => { V = r; net.hidden = r.me.hidden; if (r.note) $('modNote').textContent = r.note; if (open()) paint(); });
@@ -23,20 +23,23 @@
       b.append(nameTag(p.name, p.role), make('small', { textContent: p.id === V.me.id ? 'You' : p.at })); return make('li', {}, b);
     }));
     const sizes = row('Size', ...[.5, 1, 1.5, 2, 3].map(size => button(size === 1 ? 'Normal' : `${size}x`, () => ask({ do: 'size', id, size }), { className: t.size === size ? 'on' : '' })));
-    const orbs = () => row(mine ? 'Get an orb' : 'Give an orb', ...OB.SKINS.filter(s => s.need).map(s => {
-      const has = t.orbs.includes(s.id), b = button('', () => ask({ do: 'orb', id, orb: s.id }), { className: 'modOrb', disabled: has, title: has ? `${s.name}: already unlocked` : s.name }); b.setAttribute('aria-label', b.title);
-      b.append(U.pic(s.frames ? s.icon : s.img, '', '')); return b;
-    }));
+    // the orbs they have can be taken, the others given. The next orb slides under the pointer, so a double click counts once
+    const orbs = (title, what, has) => {
+      const list = OB.SKINS.filter(s => s.need && t.orbs.includes(s.id) === has); if (!list.length) return [];
+      return [row(title, ...list.map(s => {
+        const b = button('', () => { if (Date.now() - swapped < 500) return; swapped = Date.now(); ask({ do: what, id, orb: s.id }); }, { className: 'modOrb', title: `${has ? 'Take' : 'Give'} ${s.name}` }); b.setAttribute('aria-label', b.title);
+        b.append(U.pic(s.frames ? s.icon : s.img, '', '')); return b;
+      }))];
+    };
     const flip = (name, on, what) => button(`${name}: ${on ? 'on' : 'off'}`, () => ask({ do: what, on: !on }), { className: on ? 'on' : '' });
     const really = Date.now() < sure;
     part('modDo', [t, V.me, V.round, really], () => mine ? [
       row('Powers', flip('Invisible', V.me.hidden, 'hide'), flip('Always IT', V.me.always, 'always'), ...(t.tag && !t.it ? [button('Make me IT', () => ask({ do: 'it', id }))] : [])),
-      sizes, row('Your rank', ...OB.RANKS.map((k, i) => { const b = button('', () => ask({ do: 'rank', rank: i }), { className: `modRank${V.me.rank === i ? ' on' : ''}`, title: k.name }); b.append(badge(i), make('small', { textContent: k.name })); return b; })),
-      ...(OB.SKINS.some(s => s.need && !t.orbs.includes(s.id)) ? [orbs()] : [])
+      sizes
     ] : [
       row(t.name, button('Teleport to them', () => ask({ do: 'tp', id }), { disabled: !t.here, title: t.here ? '' : 'They are not in Global' }), button(t.it ? "They're IT" : 'Make them IT', () => ask({ do: 'it', id }), { disabled: !t.tag || t.it, title: t.tag ? '' : 'They are not in a round of tag' }),
         ...(t.safe ? [] : [button(really ? 'Click again to ban' : 'Ban', () => { if (Date.now() < sure) { sure = 0; picked = null; ask({ do: 'ban', id }); } else { sure = Date.now() + 4000; paint(); setTimeout(() => { if (open()) paint(); }, 4050); } }, { className: 'danger' })])),
-      sizes, ...(t.bot ? [] : [orbs()])
+      sizes, ...(t.bot || t.role ? [] : [...orbs('Give an orb', 'orb', false), ...orbs('Take away an orb', 'take', true)]) // mods always have every orb
     ]);
     part('modBans', V.banned, () => V.banned.length ? [row('Banned', ...V.banned.map(b => button(`Unban ${b.name}`, () => ask({ do: 'unban', name: b.name }), { title: `Banned by ${b.by}` })))] : []);
   };

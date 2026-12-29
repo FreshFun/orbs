@@ -14,5 +14,5 @@ Owner role: it belongs to the username FreshFun, and the first browser to pick i
 
 Co-owner role: it belongs to the username Jacob. Set the JACOB_KEY environment variable to its password; whoever picks that name is then asked for it. Without JACOB_KEY nobody can have the name.
 
-Mod menu: FreshFun and Jacob have it in Global (the Mod menu button, or M). A ban belongs to the player's browser.
+Mod menu: FreshFun and Jacob have it in Global (the Mod menu button, or M). A ban belongs to the player's browser. An orb that a mod takes away stays locked, even if it was earned, until a mod gives it back.
 Bots: FreshFun can type /bots in Global chat to call 20 of them, and again to send them away. js/bots.js is how they play.

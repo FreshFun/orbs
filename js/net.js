@@ -19,13 +19,13 @@
   const wear = () => {
     OB.skin = skin;
     $('orbList').replaceChildren(...OB.SKINS.filter(s => !s.only || OB.unlocked(s, me)).map(s => {
-      const b = document.createElement('button'), img = new Image(), label = document.createElement('small'), open = OB.unlocked(s, me);
-      const link = !open && s.need?.link; // unlocked by opening a link, so it stays clickable
+      const b = document.createElement('button'), img = new Image(), label = document.createElement('small'), open = OB.unlocked(s, me), lost = !open && !!me?.lost?.includes(s.id); // lost: a mod took it away
+      const link = !open && !lost && s.need?.link; // unlocked by opening a link, so it stays clickable
       b.className = (open ? 'orb' : 'orb locked') + (s.special ? ' special' : '') + (s.special === 'royal' ? ' royal' : ''); b.setAttribute('aria-pressed', s === skin); b.disabled = !open && !link;
-      img.src = s.icon || s.img; img.alt = ''; if (s.glow) { img.className = 'glow'; img.style.setProperty('--glow', '#' + s.color.toString(16).padStart(6, '0') + Math.round(s.glow * 255).toString(16).padStart(2, '0')); } label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : s.need.text;
+      img.src = s.icon || s.img; img.alt = ''; if (s.glow) { img.className = 'glow'; img.style.setProperty('--glow', '#' + s.color.toString(16).padStart(6, '0') + Math.round(s.glow * 255).toString(16).padStart(2, '0')); } label.textContent = s === skin ? 'Equipped' : open ? 'Equip' : s.admin ? 'Admin Only' : lost ? 'An admin took this away' : s.need.text;
       let face = img; if (s.top) { img.src = s.img; face = document.createElement('span'); face.className = 'duo'; face.append(img, pic(s.top, '', '')); } // the back turns, the front stays upright
       b.append(face, s.name, label);
-      if (!open && s.need?.n > 1) { // how far along they are
+      if (!open && !lost && s.need?.n > 1) { // how far along they are
         const { stat, n, from = 0, per = 1, unit } = s.need, v = Math.max(from, me?.[stat] || 0), bar = document.createElement('div'), fill = document.createElement('i'), count = document.createElement('small');
         bar.className = 'bar'; fill.style.width = (v - from) / (n - from) * 100 + '%'; bar.append(fill);
         count.className = 'count'; count.textContent = `${Math.floor(v / per)} / ${n / per}${unit}`; b.append(bar, count);
@@ -332,11 +332,12 @@
     wear(); showRanks();
   });
   let toastEnd;
-  socket.on('unlock', ids => {
-    const got = OB.SKINS.filter(s => ids.includes(s.id));
-    $('toast').replaceChildren(...got.map(s => pic(s.icon || s.img, '', '')), `${got.map(s => s.name).join(' and ')} unlocked! Open Orbs to equip.`);
+  const toast = (list, text) => {
+    $('toast').replaceChildren(...list.map(s => pic(s.icon || s.img, '', '')), text);
     $('toast').hidden = false; clearTimeout(toastEnd); toastEnd = setTimeout(() => { $('toast').hidden = true; }, 6000);
-  });
+  };
+  socket.on('unlock', ids => { const got = OB.SKINS.filter(s => ids.includes(s.id)); toast(got, `${got.map(s => s.name).join(' and ')} unlocked! Open Orbs to equip.`); });
+  socket.on('took', id => { const s = OB.SKINS.find(s => s.id === id); if (s) toast([s], `An admin has taken away your ${s.name} orb.`); });
   socket.on('notice', t => line(t));
   socket.on('banned', t => { closeAfter(); search(false); if (window.__orb) { setMode('practice'); OB.pause(); } view('home'); $('status').textContent = t; });
   socket.on('typing', ({ id, on }) => { if (net.mode === 'global') dots(id, on); });

@@ -20,7 +20,8 @@ window.OB = {
 // sky10 = 1 once it is OB.SKY_TOP seconds or less, weave and tower = 1 once their best on The Weave / Tower Climb is under
 // OB.WEAVE / OB.TOWER seconds, chess = games of chess won,
 // orbs = how many other orbs they've unlocked (Glass doesn't count, everyone has it).
-// An orb stays unlocked once earned, even if a streak ends or its rule here changes later.
+// An orb stays unlocked once earned, even if a streak ends or its rule here changes later. Only the mod menu can take one away
+// (`lost`), and then it stays locked until a mod gives it back.
 OB.SKY = 15; OB.SKY_TOP = 10; OB.WEAVE = 25; OB.TOWER = 14;
 OB.SKINS = [
   { id: 'glass', name: 'Glass', img: 'img/glass.png', color: 0xaee4ff },
@@ -47,7 +48,7 @@ OB.SKINS = [
   { id: 'coorb', name: 'Co-Owner', img: 'img/coorb.webp', top: 'img/coorb-top.webp', icon: 'img/coorb-icon.webp', color: 0x2f9bff, glow: 1, special: 'royal', only: 'co' }
 ];
 // used by the server to decide, and by the menu to show it
-OB.unlocked = (skin, me) => skin.only ? me?.owner === skin.only : !!me?.owner || (!skin.admin && !!me?.got?.includes(skin.id)) || (!skin.admin && (!skin.need || (me?.[skin.need.stat] || 0) >= skin.need.n));
+OB.unlocked = (skin, me) => skin.only ? me?.owner === skin.only : !!me?.owner || (!me?.lost?.includes(skin.id) && !skin.admin && (!!me?.got?.includes(skin.id) || !skin.need || (me?.[skin.need.stat] || 0) >= skin.need.n));
 // Ranks, lowest first. Everyone starts at 1000 rating; `from` is the rating a rank starts at.
 OB.RANKS = [
   { name: 'Bronze', from: 0 }, { name: 'Silver', from: 1150 }, { name: 'Gold', from: 1300 }, { name: 'Platinum', from: 1450 },

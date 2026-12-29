@@ -261,7 +261,7 @@ body.touch #tagBox{right:auto;left:8px;top:calc(114px + env(safe-area-inset-top,
 #modList button{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;padding:6px 9px;background:none;border-color:transparent;text-align:left}#modList button:hover{background:rgba(150,170,255,.12)}#modList button[aria-pressed=true]{background:#1d4a8a}
 #modList b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}#modList small{flex:none;max-width:55%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#a9bddf}
 .modRow h4{margin:12px 0 6px;font-size:13px;font-weight:600;color:#c5d6f2;overflow-wrap:anywhere}.modRow>div{display:flex;flex-wrap:wrap;gap:6px}#mods .modRow .on{background:#2a62b0;border-color:#6fe7ff}#mods .danger{background:#6b1a27;border-color:#ff5a6a}
-#mods .modOrb{padding:3px;line-height:0}.modOrb img{width:34px;height:34px;object-fit:contain}#mods .modRank{flex:1 0 62px;padding:6px 2px;text-align:center}.modRank img{display:block;width:26px;height:26px;margin:0 auto 3px}.modRank small{font-size:10px}
+#mods .modOrb{padding:3px;line-height:0}.modOrb img{width:34px;height:34px;object-fit:contain}
 #modNote{min-height:18px;margin:10px 0 0;color:#ffe08a}
 body:not(.touch):has(#mods:not([hidden])) #tagBox{right:362px}
 body.touch #modBtn{top:calc(8px + env(safe-area-inset-top,0px));right:auto;left:154px;padding:12px 10px;font-size:12px}body.touch #mods{top:calc(60px + env(safe-area-inset-top,0px));right:8px;width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 76px);max-height:calc(100dvh - 76px);z-index:2}

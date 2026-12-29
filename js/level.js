@@ -36,6 +36,7 @@ OB.level = (() => {
     ],
     signs: [[3530, 2380, 'THE PLAZA'], [1750, 2250, 'SWING GARDEN'], [3530, 560, 'SKY DECK'], [4330, 1080, 'BIG SLIDE'], [6350, 2250, 'SPEEDWAY']],
     chess: { x: 4200, y: 2480, seats: [{ x: 4108, y: 2418 }, { x: 4292, y: 2418 }] }, // the table stands on the floor; seats: where each ball sits
+    help: [[3765, 2335, 'boost'], [2900, 2335, 'hook'], [4480, 2335, 'up'], [5950, 2335, 'drift'], [3060, 470, 'glide']], // the ! blocks: [centerX, centerY, move], a jump above the ground (see js/help.js)
     tag: { x: 3240, y: 2480 }, // the Tag pad, on the floor (see js/tag.js)
     tint: x => x < 640 || x > w - 640 ? 0x6fe7ff : x < 2950 ? 0x6dffb0 : x < 4250 ? 0x6fe7ff : x < 5650 ? 0xffd36b : 0xb18cff, // outline color by area
     fakes: [[6350, 420, 520, 300]], // drawn like a solid block, but only the hidden walls above are really there

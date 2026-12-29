@@ -145,7 +145,7 @@
   $('again').onclick = () => { closeAfter(); $('spark').click(); };
   addEventListener('keydown', e => { if (e.code === 'Escape' && !$('after').hidden && Date.now() > openAt) closeAfter(); });
 
-  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.watch?.show(m === 'watch'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); net.tag?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); net.mod?.show(); window.__orb.resize(1); OB.setTrack(m === 'spark' || m === 'trial' || m === 'watch' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
+  const setMode = m => { stopRoll(); net.mode = m; net.trial?.show(m === 'trial'); net.watch?.show(m === 'watch'); net.tutorial?.show(m === 'tutorial'); net.table?.show(); net.tag?.show(); net.help?.show(); msg(''); net.frozen = false; others = []; hist.clear(); for (const t of talks.values()) t.box.remove(); talks.clear(); $('chat').hidden = m !== 'global'; wake(); net.mod?.show(); window.__orb.resize(1); OB.setTrack(m === 'spark' || m === 'trial' || m === 'watch' ? net.map : m === 'tutorial' ? 'lesson' : null); window.__orb.reset(); OB.music.sync(); };
 
   // The other players' positions arrive a little late. In tag that would show people behind where they really are, so draw
   // them where they are heading by now, stopping at walls and floors
@@ -165,7 +165,7 @@
       if (online()) socket.emit('in', sent = { n: ++seq, k: [...input.keys].filter(k => k !== input.skip), p: [...input.pressed].filter(k => k !== input.skip), r: [...input.up], a: [input.aim.x, input.aim.y] });
       return true;
     },
-    after(orb) { if (this.mode === 'tutorial') this.tutorial.after(orb); if (online()) hist.set(seq, { input: sent, orb: orb.save() }); if (this.mode === 'trial') this.trial.after(orb); },
+    after(orb) { if (this.mode === 'tutorial') this.tutorial.after(orb); this.help?.after(orb); if (online()) hist.set(seq, { input: sent, orb: orb.save() }); if (this.mode === 'trial') this.trial.after(orb); },
     draw(scene) {
       if (socket && stage !== scene) { stage = scene; scene.game.events.on('postrender', place); }
       layer ||= scene.add.graphics().setDepth(6); layer.clear();
@@ -198,7 +198,7 @@
         if (scene.fx.beam(o, o, hx ? { x: hx, y: hy } : null, OB.skinOf(s), o.size)) {} else if (hx) layer.lineStyle(1.5, 0xffffff, .6).lineBetween(o.x, o.y, hx, hy);
       }
       for (const [id, o] of seen) if (!live.has(id)) { o.label.destroy(); o.ball.destroy(); o.badge?.destroy(); seen.delete(id); }
-      this.tag?.draw(scene);
+      this.tag?.draw(scene); this.help?.draw(scene);
     },
     spot: id => id === socket?.id ? window.__orb?.view : seen.get(id) // where a player's ball is on screen
   };

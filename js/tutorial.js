@@ -1,5 +1,5 @@
 // The tutorial: a short map of its own (OB.lesson) that teaches rolling, jumping, boosting and the hook, then says what
-// each game mode is. It starts by itself for new players only, and anyone can play it again from Settings.
+// each game mode is. Anyone can start it from Settings. New players learn from the ! blocks in Global instead (js/help.js).
 // It runs only in this browser, so nothing done here counts for orbs, times or ranks.
 (() => {
   const $ = id => document.getElementById(id), U = OB.ui, net = OB.net, socket = U.socket, HOLD = 1000; // ms to hold O to skip
@@ -15,9 +15,7 @@
   ];
   let at = 0, praise = 0, finished = false; // which tip, until when the "Nice!" shows, and if they reached the end
 
-  let known = false, heard = !socket; // known: not a new player. heard: the server has told us what they did before
-  try { known = localStorage.getItem('tutorial') === 'done'; } catch {}
-  const done = () => { known = true; try { localStorage.setItem('tutorial', 'done'); } catch {} };
+  const done = () => { try { localStorage.setItem('tutorial', 'done'); } catch {} }; // so they don't get the tips for new players
   const start = () => {
     if (!window.__orb) return;
     if (net.mode === 'spark') return void ($('status').textContent = 'Finish your race first.');
@@ -66,13 +64,4 @@
   addEventListener('blur', letGo);
   $('skipTut').onclick = $('tourGo').onclick = () => OB.pause();
   $('tutorialBtn').onclick = start;
-
-  // new players: start as soon as everything has loaded, unless they are typing a username
-  socket?.on('you', v => { heard = true; if (v.t || v.w || v.hooks || v.jumps || v.owner) done(); });
-  const waiting = setInterval(() => {
-    if (known) return clearInterval(waiting);
-    if (heard && window.__orb && net.mode === 'practice' && !$('home').hidden && document.activeElement?.tagName !== 'INPUT') { clearInterval(waiting); start(); }
-  }, 300);
-  // and if they go straight for a game mode, the tutorial comes first
-  addEventListener('click', e => { if (!known && heard && window.__orb && net.mode === 'practice' && e.target.closest?.('#online')) { e.stopImmediatePropagation(); clearInterval(waiting); start(); } }, true);
 })();
